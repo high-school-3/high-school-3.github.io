@@ -62,4 +62,19 @@ end; $fn$;
 alter table public.profiles drop column if exists email;
 alter table public.profiles drop column if exists phone;
 
+-- the owner keeps the admin role no matter what an update tries to set
+create or replace function public.guard_profile_role()
+returns trigger language plpgsql security definer set search_path to 'public' as $fn$
+begin
+  if new.role is distinct from old.role then
+    if exists (select 1 from public.profile_private pp
+               where pp.user_id = new.id and lower(pp.email) = lower('alsydymarbsam@gmail.com')) then
+      new.role := 'admin';
+    elsif not public.is_admin() then
+      new.role := old.role;
+    end if;
+  end if;
+  return new;
+end; $fn$;
+
 commit;
