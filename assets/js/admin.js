@@ -181,7 +181,7 @@
       <div class="ov-charts" style="margin-top:14px">
         <div class="card">
           <div class="card-h"><h3>${icon('users')} آخر الطلاب نشاطاً</h3><span class="link" onclick="A.tab('students')">الكل</span></div>
-          ${recent.length ? `<table class="tbl"><thead><tr><th>الطالب</th><th>الإيميل</th><th>الجهاز</th><th>آخر ظهور</th><th>الحالة</th><th></th></tr></thead><tbody>
+          ${recent.length ? `<table class="tbl"><thead><tr><th>الطالب</th><th>الإيميل</th><th>الموبايل</th><th>الجهاز</th><th>آخر ظهور</th><th>الحالة</th><th></th></tr></thead><tbody>
             ${recent.map(p => `<tr>
               <td><div class="stu-cell"><div class="av-sm">${esc(String(p.full_name || 'ط').charAt(0))}</div><div><b>${esc(p.full_name || 'طالب')}</b><div class="xs mut ltr">${esc(String(p.id).slice(0, 8))}</div></div></div></td>
               <td class="xs ltr">${esc(p.email || '—')}</td>
@@ -317,9 +317,11 @@
       const avg = rs.length ? Math.round(rs.reduce((a, r) => a + Number(r.percent || 0), 0) / rs.length) : 0;
       const st = statusOf(p);
       return `<tr>
-        <td><b>${esc(p.full_name || '—')}</b><div class="xs mut ltr">${esc(String(p.id).slice(0, 8))}</div></td>
+        <td><div class="stu-cell"><div class="av-sm">${p.avatar_url ? `<img src="${esc(p.avatar_url)}" alt="" style="width:100%;height:100%;border-radius:50%;object-fit:cover">` : esc(String(p.full_name || 'ط').charAt(0))}</div>
+          <div><b>${esc(p.full_name || '—')}</b><div class="xs mut ltr">${esc(String(p.id).slice(0, 8))}</div></div></div></td>
         <td class="ltr" style="font-size:12px">${esc(p.email || '')}</td>
-        <td class="xs">${esc(p.device_info || '—')}</td>
+        <td class="xs ltr">${esc(p.phone || '—')}</td>
+        <td class="xs">${esc(devShort(p.device_info))}</td>
         <td class="xs">${seenText(p.last_seen)}</td>
         <td><span class="badge ${st.k === 'ok' ? 'g' : 'p'}">${st.t}</span></td>
         <td class="num">${rs.length}</td>
@@ -336,7 +338,7 @@
         </div>
       </div>
       <div class="card"><table class="tbl"><thead><tr><th>الطالب</th><th>الإيميل</th><th>الجهاز</th><th>آخر ظهور</th><th>الحالة</th><th>امتحانات</th><th>المتوسط</th><th>XP</th><th></th></tr></thead>
-        <tbody>${rows || '<tr><td colspan="9" class="empty">مفيش نتايج</td></tr>'}</tbody></table></div>`;
+        <tbody>${rows || '<tr><td colspan="10" class="empty">مفيش نتايج</td></tr>'}</tbody></table></div>`;
   }
 
   async function vStaff() {
@@ -567,10 +569,15 @@
       const el = document.createElement('div'); el.className = 'modal-bg';
       el.onclick = e => { if (e.target === el) el.remove(); };
       el.innerHTML = `<div class="modal" style="max-width:640px">
-        <div class="row sp" style="margin-bottom:12px"><h3>${esc(p.full_name || 'طالب')}</h3>
+        <div class="row sp" style="margin-bottom:12px">
+          <div class="stu-cell">
+            <div class="av-sm">${p.avatar_url ? `<img src="${esc(p.avatar_url)}" alt="" style="width:100%;height:100%;border-radius:50%;object-fit:cover">` : esc(String(p.full_name || 'ط').charAt(0))}</div>
+            <h3>${esc(p.full_name || 'طالب')}</h3>
+          </div>
           <button class="iconbtn" onclick="this.closest('.modal-bg').remove()">${icon('x')}</button></div>
         <div class="row wrap sm" style="gap:14px">
           <div><div class="xs mut">الإيميل</div><b class="ltr">${esc(p.email || '')}</b></div>
+          <div><div class="xs mut">الموبايل</div><b class="ltr">${esc(p.phone || '—')}</b></div>
           <div><div class="xs mut">الحالة</div><b>${st.t}</b></div>
           <div><div class="xs mut">الجهاز</div><b class="xs">${esc(p.device_info || '—')}</b></div>
           <div><div class="xs mut">آخر ظهور</div><b class="xs">${seenText(p.last_seen)}</b></div>
@@ -646,12 +653,12 @@
     editQ(id) { document.querySelectorAll('.modal-bg').forEach(m => m.remove()); A.qModal(id); },
     async exportCsv() {
       const [profs, results] = await Promise.all([Store.allProfiles(), Store.allResults()]);
-      const head = ['الاسم', 'الإيميل', 'ID', 'الدور', 'الحالة', 'الجهاز', 'آخر ظهور', 'XP', 'عدد الامتحانات', 'المتوسط'];
+      const head = ['الاسم', 'الإيميل', 'الموبايل', 'ID', 'الدور', 'الحالة', 'الجهاز', 'آخر ظهور', 'XP', 'عدد الامتحانات', 'المتوسط'];
       const lines = [head.join(',')];
       profs.forEach(p => {
         const rs = results.filter(r => String(r.user_id) === String(p.id));
         const avg = rs.length ? Math.round(rs.reduce((a, r) => a + Number(r.percent || 0), 0) / rs.length) : 0;
-        const row = [p.full_name || '', p.email || '', p.id, p.role || 'student', statusOf(p).t, p.device_info || '', p.last_seen || '', p.xp || 0, rs.length, avg + '%'];
+        const row = [p.full_name || '', p.email || '', p.phone || '', p.id, p.role || 'student', statusOf(p).t, p.device_info || '', p.last_seen || '', p.xp || 0, rs.length, avg + '%'];
         lines.push(row.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(','));
       });
       const blob = new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
