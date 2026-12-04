@@ -679,7 +679,7 @@
     const staff = Store.isStaff();
     const custom = c && c.id !== 'general' && c.id !== 'announcements';
     el.innerHTML = c ? `
-      <div class="row" style="gap:8px"><button class="iconbtn chat-back" title="رجوع للموقع" onclick="App.go('home')">${icon('arrow-right')}</button>
+      <div class="row" style="gap:8px"><button class="btn sm ghost chat-back" onclick="App.go('home')">${icon('arrow-right')} رجوع للموقع</button>
         <b>${icon(c.kind === 'announcement' ? 'megaphone' : 'hash')} ${esc(c.name)}</b>
         ${c.kind === 'announcement' ? '<span class="chip">للإدارة فقط</span>' : ''}</div>
       ${staff && custom ? `<div class="row" style="gap:6px">
