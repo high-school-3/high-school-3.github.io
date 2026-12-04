@@ -576,7 +576,7 @@
   }
 
   /* ---------- chat (Discord-style: channels, realtime, attachments) ---------- */
-  let CHAT = { channels: [], active: 'general', msgs: [], profiles: {}, reads: {}, latest: {}, typing: {},
+  let CHAT = { channels: [], active: 'general', msgs: [], profiles: {}, reads: {}, latest: {}, typing: {}, rx: {},
     sending: false, file: null, filePrev: null, fileIsImage: false, editId: null, sub: null, typeCh: null,
     seq: 0, timer: null, lastTypeSent: 0, touchT: null };
 
@@ -665,7 +665,8 @@
     const staff = Store.isStaff();
     const custom = c && c.id !== 'general' && c.id !== 'announcements';
     el.innerHTML = c ? `
-      <div class="row" style="gap:8px"><b>${icon(c.kind === 'announcement' ? 'megaphone' : 'hash')} ${esc(c.name)}</b>
+      <div class="row" style="gap:8px"><button class="iconbtn chat-back" title="رجوع للموقع" onclick="App.go('home')">${icon('arrow-right')}</button>
+        <b>${icon(c.kind === 'announcement' ? 'megaphone' : 'hash')} ${esc(c.name)}</b>
         ${c.kind === 'announcement' ? '<span class="chip">للإدارة فقط</span>' : ''}</div>
       ${staff && custom ? `<div class="row" style="gap:6px">
         <button class="iconbtn" title="إعادة تسمية" onclick="App.chatRenameChannel()">${icon('pencil')}</button>
@@ -682,6 +683,31 @@
     return d.toLocaleDateString('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' });
   }
 
+  const RX_QUICK = ['👍', '❤️', '😂', '😮', '🙏'];
+  const RX_MORE = ['👏', '🔥', '🎉', '😢', '🤔', '💯', '✨', '👀', '🤣', '😍', '🥳', '👎', '🤝', '💪', '🙂', '⚡'];
+  function rxRowHtml(mid) {
+    const rx = CHAT.rx[String(mid)] || {};
+    const emojis = Object.keys(rx);
+    if (!emojis.length) return '';
+    const my = Store.user && String(Store.user.id);
+    return `<div class="chat-rxrow">${emojis.map(e => {
+      const users = rx[e] || [];
+      return `<button class="chat-rx ${users.some(u => String(u) === my) ? 'on' : ''}" onclick="App.chatReact('${mid}','${e}')">${e} ${users.length}</button>`;
+    }).join('')}</div>`;
+  }
+  function rxBarHtml(mid) {
+    return `<div class="chat-rxbar">${RX_QUICK.map(e => `<button onclick="App.chatReact('${mid}','${e}')">${e}</button>`).join('')}
+      <button class="chat-rxmore" onclick="App.chatRxPicker(event,'${mid}')">${icon('plus')}</button></div>`;
+  }
+  async function chatRxLoad() {
+    try {
+      const rows = await Store.chatReactionsFor(CHAT.msgs.map(m => m.id));
+      const map = {};
+      rows.forEach(r => { const k = String(r.message_id); (map[k] = map[k] || {}); (map[k][r.emoji] = map[k][r.emoji] || []).push(r.user_id); });
+      CHAT.rx = map;
+    } catch (e) {}
+  }
+
   function chatMsgHtml(m, grouped) {
     const me = Store.user && String(m.user_id) === String(Store.user.id);
     const prof = CHAT.profiles[String(m.user_id)] || {};
@@ -691,6 +717,7 @@
     return `<div class="chat-msg ${grouped ? 'cont' : ''}" data-id="${m.id}"
         oncontextmenu="App.chatMenu(event,'${m.id}')"
         ontouchstart="App.chatTouchStart(event,'${m.id}')" ontouchend="App.chatTouchEnd()" ontouchmove="App.chatTouchEnd()">
+      ${rxBarHtml(m.id)}
       ${grouped ? `<div class="chat-side"><span class="chat-side-time">${time}</span></div>` :
         `<div class="chat-av" onclick="App.openProfile('${m.user_id}')">${prof.avatar_url ? `<img src="${esc(prof.avatar_url)}" alt="">` : icon('user')}</div>`}
       <div class="chat-bubble">
@@ -702,6 +729,7 @@
         ${m.file_url ? `<a class="chat-file" href="${esc(m.file_url)}" target="_blank" rel="noopener" download>
           ${icon('file-text')}<span class="chat-file-name">${esc(m.file_name || 'ملف')}</span>
           <span class="xs mut">${m.file_size ? Math.max(1, Math.round(m.file_size / 1024)) + ' KB' : ''}</span>${icon('download')}</a>` : ''}
+        ${rxRowHtml(m.id)}
       </div>
     </div>`;
   }
@@ -753,6 +781,8 @@
       const [msgs, profs] = await Promise.all([Store.chatList(100, CHAT.active), Store.publicProfiles()]);
       if (my !== CHAT.seq) return;
       CHAT.msgs = msgs;
+      await chatRxLoad();
+      if (my !== CHAT.seq) return;
       CHAT.profiles = {};
       (profs || []).forEach(p => { CHAT.profiles[String(p.id)] = p; });
       paintChat(initial);
@@ -802,6 +832,12 @@
         const i = CHAT.msgs.findIndex(x => String(x.id) === String(m.id));
         if (i >= 0) { CHAT.msgs[i] = Object.assign({}, CHAT.msgs[i], m); paintChat(false); }
       })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'chat_reactions' }, async (p) => {
+        const mid = (p.new && p.new.message_id) || (p.old && p.old.message_id);
+        if (!mid || !CHAT.msgs.some(x => String(x.id) === String(mid))) return;
+        await chatRxLoad();
+        paintChat(false);
+      })
       .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'chat_messages' }, (p) => {
         const id = p.old && p.old.id;
         if (!id) return;
@@ -850,12 +886,13 @@
     const d = document.createElement('div');
     d.id = 'chatCtxMenu';
     d.className = 'chat-ctxmenu';
-    d.innerHTML = items.join('');
+    d.innerHTML = `<div class="chat-ctxrx">${RX_QUICK.map(e => `<button data-rx="${e}">${e}</button>`).join('')}</div>` + items.join('');
     document.body.appendChild(d);
     const mw = d.offsetWidth, mh = d.offsetHeight;
     d.style.left = Math.max(8, Math.min(x, window.innerWidth - mw - 8)) + 'px';
     d.style.top = Math.max(8, Math.min(y, window.innerHeight - mh - 8)) + 'px';
-    d.querySelectorAll('button').forEach(b => b.addEventListener('click', () => { const a = b.dataset.a; chatCloseMenu(); App.chatMenuAction(a, id); }));
+    d.querySelectorAll('button[data-a]').forEach(b => b.addEventListener('click', () => { const a = b.dataset.a; chatCloseMenu(); App.chatMenuAction(a, id); }));
+    d.querySelectorAll('button[data-rx]').forEach(b => b.addEventListener('click', () => { const e = b.dataset.rx; chatCloseMenu(); App.chatReact(id, e); }));
     paint();
   }
 
@@ -1910,7 +1947,8 @@
     const my = ++renderSeq;
     const r = route();
     const view = $('#view');
-    if (r.name === 'reset') { document.body.innerHTML = resetScreen(); paint(); return; }
+    if (r.name === 'reset') { document.body.classList.remove('chat-focus'); document.body.innerHTML = resetScreen(); paint(); return; }
+    document.body.classList.toggle('chat-focus', r.name === 'chat');
     if (r.name !== 'exam') clearInterval(tickTimer);
     if (r.name !== 'chat') { clearInterval(CHAT.timer); chatTeardown(); chatCloseMenu(); }
     if (Store.user && Store.isCloud) {
@@ -2142,6 +2180,32 @@
       }, 500);
     },
     chatTouchEnd() { if (CHAT.touchT) { clearTimeout(CHAT.touchT); CHAT.touchT = null; } },
+    async chatReact(id, emoji) {
+      if (!Store.user) return;
+      const k = String(id);
+      const cur = (CHAT.rx[k] && CHAT.rx[k][emoji]) || [];
+      const my = String(Store.user.id);
+      const has = cur.some(u => String(u) === my);
+      CHAT.rx[k] = CHAT.rx[k] || {};
+      CHAT.rx[k][emoji] = has ? cur.filter(u => String(u) !== my) : cur.concat([Store.user.id]);
+      if (!CHAT.rx[k][emoji].length) delete CHAT.rx[k][emoji];
+      paintChat(false);
+      try { await Store.chatToggleReaction(id, emoji); }
+      catch (e) { await chatRxLoad(); paintChat(false); toast(chatErr(e)); }
+    },
+    chatRxPicker(ev, id) {
+      ev.stopPropagation();
+      const old2 = document.querySelector('.chat-rxpicker'); if (old2) old2.remove();
+      const d = document.createElement('div');
+      d.className = 'chat-rxpicker';
+      d.innerHTML = RX_QUICK.concat(RX_MORE).map(e => `<button data-e="${e}">${e}</button>`).join('');
+      document.body.appendChild(d);
+      const r = ev.target.closest('button').getBoundingClientRect();
+      d.style.left = Math.max(8, Math.min(r.left, window.innerWidth - d.offsetWidth - 8)) + 'px';
+      d.style.top = Math.max(8, r.top - d.offsetHeight - 8) + 'px';
+      d.querySelectorAll('button').forEach(b => b.addEventListener('click', () => { d.remove(); App.chatReact(id, b.dataset.e); }));
+      setTimeout(() => document.addEventListener('click', () => d.remove(), { once: true }), 10);
+    },
     chatMenuAction(a, id) {
       const m = CHAT.msgs.find(x => String(x.id) === String(id)); if (!m) return;
       if (a === 'copy') { try { navigator.clipboard.writeText(m.body || ''); toast('اتنسخت'); } catch (e) { toast('مش قادر أنسخ'); } }
