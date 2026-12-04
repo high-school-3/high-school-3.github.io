@@ -12,6 +12,7 @@
   const charts = {};
   let EX = null;           // الامتحان الحالي
   let LAST = null;         // آخر نتيجة
+  let JUST_SUBMITTED = ''; // 'exam' | 'practice' بعد التسليم مباشرة
   let TUTOR = [];          // محادثة المدرس الذكي
   let booted = false;
 
@@ -542,13 +543,24 @@
     go('exams');
   }
 
+  function gateModal(wait) {
+    const el = document.createElement('div');
+    el.className = 'modal-bg'; el.onclick = (e) => { if (e.target === el) el.remove(); };
+    el.innerHTML = `<div class="modal" style="max-width:380px;text-align:center">
+      <div style="display:grid;place-items:center;margin-bottom:12px"><span style="width:52px;height:52px;border-radius:14px;display:grid;place-items:center;background:linear-gradient(145deg,#ff9d2e,#ff5c00);color:#fff">${icon('clock')}</span></div>
+      <h3 style="margin-bottom:8px">التسليم لسه مش متاح</h3>
+      <p class="sm mut" style="margin-bottom:16px;line-height:1.8">التسليم بيتاح بعد نصف وقت الامتحان على الأقل. متبقي حوالي <b class="num" style="color:var(--txt)">${wait}</b> دقيقة. راجع إجاباتك لحد ما الوقت يعدّي.</p>
+      <button class="btn primary" style="width:100%" onclick="this.closest('.modal-bg').remove()">فهمت، هكمّل الحل</button></div>`;
+    document.body.appendChild(el);
+  }
+
   async function finish(auto) {
     if (!EX) return;
     const totalSecs = (EX.minutes || 0) * 60;
     const activeSecs = totalSecs - EX.left;
     if (!auto && !EX.practice && activeSecs < totalSecs / 2) {
       const wait = Math.max(1, Math.ceil((totalSecs / 2 - activeSecs) / 60));
-      return toast(`التسليم متاح بعد نصف وقت الامتحان على الأقل — متبقي ~${wait} دقيقة`);
+      return gateModal(wait);
     }
     clearInterval(tickTimer);
     const unanswered = EX.questions.filter(q => EX.answers[q.id] == null).length;
@@ -570,6 +582,7 @@
       } catch (e) { console.error(e); toast('تعذر حفظ النتيجة'); }
     }
     if (EX.rowId) { try { await Store.deleteAttempt(EX.rowId); } catch (e) {} }
+    JUST_SUBMITTED = EX.practice ? 'practice' : 'exam';
     LAST = Object.assign({ questions: EX.questions, items }, result);
     EX = null;
     go('result/' + (result.id || 'last'));
@@ -934,7 +947,16 @@
       </div>`;
     }).join('');
 
+    const justSubmitted = JUST_SUBMITTED && LAST && (String(LAST.id) === String(id) || id === 'last');
+    const banner = justSubmitted
+      ? (JUST_SUBMITTED === 'practice'
+        ? `<div class="notice" style="margin-bottom:16px;border-color:rgba(34,197,94,.5);background:rgba(34,197,94,.1)">${icon('check-circle-2')}<div><b>انتهى التدريب.</b> النتيجة دي للتدريب بس ومش بتتسجل في سجل نتائجك.</div></div>`
+        : `<div class="notice" style="margin-bottom:16px;border-color:rgba(34,197,94,.5);background:rgba(34,197,94,.1)">${icon('check-circle-2')}<div><b>تم تسليم الامتحان بنجاح.</b> نتيجتك اتسجلت وتقدر تراجع إجاباتك تحت.</div></div>`)
+      : '';
+    JUST_SUBMITTED = '';
+
     return `
+      ${banner}
       <div class="card result-hero">
         <div class="trophy">🏆</div>
         <h2 style="margin-top:8px">${msg}</h2>
