@@ -173,6 +173,9 @@ window.Store = (function () {
     const v = readStoredSession();
     if (!v || !v.user || !v.user.id) return false;
     state.user = v.user;
+    let cached = null;
+    try { const c = JSON.parse(localStorage.getItem(K + 'prof') || 'null'); if (c && c.id === v.user.id && c.p) cached = c.p; } catch (e) {}
+    if (!state.profile && cached) state.profile = Object.assign({}, cached, { _provisional: true });
     if (!state.profile) state.profile = {
       id: v.user.id,
       full_name: (v.user.user_metadata && v.user.user_metadata.full_name) || String(v.user.email || '').split('@')[0],
@@ -223,6 +226,7 @@ window.Store = (function () {
       }
       const c = contactsP ? await contactsP : await myContacts();
       state.profile = Object.assign({}, found, { email: c.email || state.user.email || '', phone: c.phone || '' });
+      try { localStorage.setItem(K + 'prof', JSON.stringify({ id: state.user.id, p: state.profile })); } catch (e) {}
       return state.profile;
     } catch (e) { console.error('profile', e); return null; }
   }
@@ -287,22 +291,38 @@ window.Store = (function () {
   }
 
   async function signOut() {
+    try { localStorage.removeItem(K + 'prof'); localStorage.removeItem(K + 'content'); } catch (e) {}
     if (cloud) { await sb.auth.signOut(); }
     else { localStorage.removeItem(K + 'session'); }
     state.user = null; state.profile = null;
   }
 
   /* ---------- content ---------- */
-  async function loadContent(force) {
-    if (state.content && !force) return state.content;
+  async function fetchContent() {
     const [subjects, chapters, questions, exams] = await Promise.all([
       db.select('subjects'), db.select('chapters'), db.select('questions'), db.select('exams')
     ]);
-    state.content = {
+    const c = {
       subjects: subjects.slice().sort((a, b) => (a.sort || 0) - (b.sort || 0)),
       chapters, questions,
       exams: exams.filter(e => e.published !== false)
     };
+    if (cloud) { try { localStorage.setItem(K + 'content', JSON.stringify({ t: Date.now(), c })); } catch (e) {} }
+    return c;
+  }
+  async function loadContent(force) {
+    if (state.content && !force) return state.content;
+    // كاش محلي: الموقع يفتح فورًا من آخر نسخة، والتحديث بيحصل في الخلفية (مهم لو الاتصال بطيء)
+    if (cloud && !force && state.user) {
+      let cached = null;
+      try { cached = JSON.parse(localStorage.getItem(K + 'content') || 'null'); } catch (e) {}
+      if (cached && cached.c && cached.c.subjects) {
+        state.content = cached.c;
+        fetchContent().then((c) => { state.content = c; }).catch(() => {});
+        return state.content;
+      }
+    }
+    state.content = await fetchContent();
     return state.content;
   }
 
