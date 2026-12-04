@@ -10,6 +10,6 @@ window.HS3_CONFIG = {
   ADMIN_EMAILS: ["alsydymarbsam@gmail.com"],
   DAILY_CHALLENGE_SIZE: 10,
   DAILY_CHALLENGE_MINUTES: 5,
-  AI_ENDPOINT: ""              // رابط Supabase Edge Function للمدرس الذكي (اختياري)
+  AI_ENDPOINT: "https://bwbwhhphdhupylewwfab.supabase.co/functions/v1/ai-tutor"              // رابط Supabase Edge Function للمدرس الذكي (اختياري)
 };
 window.HS3_IS_CLOUD = !!(window.HS3_CONFIG.SUPABASE_URL && window.HS3_CONFIG.SUPABASE_ANON_KEY);
