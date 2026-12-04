@@ -292,8 +292,23 @@
     const today = iso(new Date());
     const dailyDone = res.some(r => r.exam_id === 'daily-' + today);
     const mistakes = await Store.myMistakes();
+    const pausedAttempts = Store.isCloud ? await Store.myAttempts() : [];
     return `
       <div class="phead"><h2>${icon('file-text')} الامتحانات</h2><div class="sub">نماذج تدريبية، تحدّي يومي، وامتحان لنقاط ضعفك</div></div>
+      ${pausedAttempts.length ? `<div class="card" style="margin-bottom:16px;border-color:rgba(255,122,24,.45)">
+        <div class="card-h"><h3>${icon('clock')} امتحانات متوقفة مؤقتًا</h3><span class="chip">${pausedAttempts.length}</span></div>
+        ${pausedAttempts.map(a => {
+          const mins = Math.floor((a.left_seconds || 0) / 60), secs = (a.left_seconds || 0) % 60;
+          const hoursLeft = Math.max(0, 8 - Math.floor((Date.now() - new Date(a.paused_at).getTime()) / 3600000));
+          const answeredCount = Object.keys(a.answers || {}).length;
+          return `<div class="row sp wrap" style="gap:10px;padding:10px 0;border-top:1px solid var(--line)">
+            <div><b style="font-size:14px">${esc(a.title || 'امتحان')}</b>
+              <div class="xs mut">${answeredCount} إجابة محفوظة · متبقي ${mins}:${String(secs).padStart(2, '0')} · التسليم التلقائي خلال ~${hoursLeft} ساعة</div></div>
+            <div class="row" style="gap:8px">
+              <button class="btn sm primary" onclick="App.resumeAttempt('${a.id}')">${icon('play')} استكمال</button>
+              <button class="btn sm ghost" onclick="App.discardAttempt('${a.id}')">${icon('trash-2')} حذف</button>
+            </div></div>`;
+        }).join('')}</div>` : ''}
       <div class="grid g2" style="margin-bottom:16px">
         <div class="card exam-card">
           <div class="strip" style="background:linear-gradient(180deg,#ff9d2e,#ff5c00)"></div>
@@ -352,14 +367,14 @@
       if (used >= e.attempts) return toast(`وصلت للحد الأقصى (${e.attempts} محاولة)`);
     }
     const qs = Store.questionsOf(e.question_ids);
-    EX = { id: e.id, title: e.title, subject: e.subject, minutes: (e.minutes || 15) + (e.extra_minutes || 0), questions: shuffle(qs), practice: false, answers: {}, idx: 0, left: (e.minutes || 15) * 60, t0: Date.now() };
+    EX = { id: e.id, title: e.title, subject: e.subject, minutes: (e.minutes || 15) + (e.extra_minutes || 0), questions: shuffle(qs), practice: false, answers: {}, idx: 0, left: ((e.minutes || 15) + (e.extra_minutes || 0)) * 60, t0: Date.now(), rowId: null };
     go('exam/' + e.id);
   }
   function startPractice(cid) {
     const qs = Store.questionsOfChapter(cid);
     if (!qs.length) return toast('مفيش أسئلة في الفصل ده');
     const ch = Store.content().chapters.find(c => c.id === cid) || {};
-    EX = { id: 'practice-' + cid, title: 'تدريب: ' + (ch.title || ''), subject: ch.subject, minutes: Math.max(5, Math.ceil(qs.length * 1.2)), questions: shuffle(qs), practice: true, answers: {}, idx: 0, left: Math.max(5, Math.ceil(qs.length * 1.2)) * 60, t0: Date.now() };
+    EX = { id: 'practice-' + cid, title: 'تدريب: ' + (ch.title || ''), subject: ch.subject, minutes: Math.max(5, Math.ceil(qs.length * 1.2)), questions: shuffle(qs), practice: true, answers: {}, idx: 0, left: Math.max(5, Math.ceil(qs.length * 1.2)) * 60, t0: Date.now(), rowId: null };
     go('exam/practice');
   }
   function startDaily() {
@@ -369,42 +384,49 @@
     // اختيار ثابت لكل يوم (نفس الأسئلة لكل الطلاب)
     let seed = 0; for (const ch of today) seed = (seed * 31 + ch.charCodeAt(0)) % 100000;
     const pool = all.slice().sort((a, b) => ((a.id.charCodeAt(a.id.length - 1) + seed) % 97) - ((b.id.charCodeAt(b.id.length - 1) + seed) % 97));
-    EX = { id: 'daily-' + today, title: 'تحدي اليوم ' + fmtDate(new Date()), subject: 'all', minutes: CFG.DAILY_CHALLENGE_MINUTES || 5, questions: pool.slice(0, size), practice: false, answers: {}, idx: 0, left: (CFG.DAILY_CHALLENGE_MINUTES || 5) * 60, t0: Date.now() };
+    EX = { id: 'daily-' + today, title: 'تحدي اليوم ' + fmtDate(new Date()), subject: 'all', minutes: CFG.DAILY_CHALLENGE_MINUTES || 5, questions: pool.slice(0, size), practice: false, answers: {}, idx: 0, left: (CFG.DAILY_CHALLENGE_MINUTES || 5) * 60, t0: Date.now(), rowId: null };
     go('exam/daily');
   }
   async function startWeak() {
     const ms = await Store.myMistakes();
     const qs = ms.map(m => Store.question(m.question_id)).filter(Boolean);
     if (!qs.length) return toast('مفيش أخطاء مسجلة');
-    EX = { id: 'weak-' + Date.now(), title: 'امتحان نقاط الضعف', subject: qs[0].subject, minutes: Math.max(5, Math.ceil(qs.length * 1.2)), questions: shuffle(qs), practice: false, answers: {}, idx: 0, left: Math.max(5, Math.ceil(qs.length * 1.2)) * 60, t0: Date.now() };
+    EX = { id: 'weak-' + Date.now(), title: 'امتحان نقاط الضعف', subject: qs[0].subject, minutes: Math.max(5, Math.ceil(qs.length * 1.2)), questions: shuffle(qs), practice: false, answers: {}, idx: 0, left: Math.max(5, Math.ceil(qs.length * 1.2)) * 60, t0: Date.now(), rowId: null };
     go('exam/weak');
   }
+
+  const ORDS = ['الأول', 'الثاني', 'الثالث', 'الرابع', 'خامس', 'السادس', 'السابع', 'الثامن', 'التاسع', 'العاشر'];
+  const ordLabel = (i) => i < 10 ? `السؤال ${ORDS[i]}` : `السؤال ${i + 1}`;
 
   function viewExam() {
     if (!EX) return `<div class="card"><div class="empty">${icon('alert-circle')}<div>الامتحان مش محمّل. ابدأ من صفحة الامتحانات.</div><button class="btn primary" style="margin-top:12px" onclick="App.go('exams')">الامتحانات</button></div></div>`;
     const s = Store.subject(EX.subject) || { name: 'امتحان شامل', color: '#ff7a18', icon: 'file-text' };
     return `
       <div class="exam-top">
-        <button class="btn ghost sm" onclick="App.quitExam()">${icon('x')} خروج</button>
-        <div><b>${esc(EX.title)}</b> <span class="sm mut">· ${esc(s.name)}</span></div>
-        <div class="timer" id="timer">${icon('clock')}<span class="num" id="tval">--:--</span></div>
-        <div class="grow"></div>
-        <span class="chip">${icon('file-question')} <span id="qcount">${EX.questions.length}</span> سؤال</span>
+        <div class="exam-prog"><div class="bar grow"><i id="pg" style="width:0%"></i></div><b class="pct" id="pgpct">0%</b></div>
+        <div><b style="font-size:13.5px">${esc(EX.title)}</b> <span class="sm mut">· ${esc(s.name)}</span></div>
+        <div class="timer" id="timer">${icon('clock')}<span class="num" id="tval">--:--:--</span></div>
       </div>
-      <div class="bar" style="margin-bottom:14px"><i id="pg" style="width:0%"></i></div>
       <div class="exam-wrap">
         <div class="card tight">
           <div class="card-h"><h3 style="font-size:13.5px">${icon('layout-grid')} الأسئلة</h3></div>
           <div class="qnav" id="qnav">${EX.questions.map((q, i) => `<button data-i="${i}" onclick="App.jump(${i})">${i + 1}</button>`).join('')}</div>
           <div class="legend-list">
-            <span><i class="sw" style="background:rgba(255,122,24,.5)"></i> تمت الإجابة</span>
-            <span><i class="sw" style="background:var(--orange)"></i> السؤال الحالي</span>
-            <span><i class="sw" style="background:var(--panel3);border:1px solid var(--line)"></i> لم تُجب</span>
+            <span><i class="sw" style="background:var(--green)"></i> تم الإجابة عليه</span>
+            <span><i class="sw" style="background:var(--orange)"></i> حاليًا</span>
+            <span><i class="sw" style="background:var(--panel3);border:1px solid var(--line)"></i> لم يتم الإجابة عليه</span>
           </div>
-          <button class="btn primary" style="width:100%;margin-top:14px" onclick="App.finish(false)">${icon('check-circle-2')} تسليم الامتحان</button>
-          <div class="xs mut center" style="margin-top:8px">${EX.practice ? 'تدريب — مش هيتسجل في النتائج' : 'النتيجة هتتسجل في حسابك'}</div>
+          <div class="xs mut center" style="margin-top:12px">${EX.practice ? 'تدريب — مش هيتسجل في النتائج' : 'التسليم بعد نصف الوقت على الأقل · الإيقاف المؤقت بيحفظ تقدمك 8 ساعات'}</div>
         </div>
-        <div class="card qbox" id="qbox"></div>
+        <div>
+          <div class="card qbox" id="qbox"></div>
+          <div class="exam-actions">
+            <button class="btn primary" id="btnNext" onclick="App.next()">${icon('chevron-left')} السؤال التالي</button>
+            <button class="btn danger-ghost" onclick="App.quitExam()">${icon('log-out')} الخروج من الامتحان</button>
+            <button class="btn warn-ghost" onclick="App.pauseExam()">${icon('pause')} إيقاف مؤقت</button>
+            <button class="btn ghost" id="btnPrev" onclick="App.prev()" disabled>${icon('chevron-right')} السؤال السابق</button>
+          </div>
+        </div>
       </div>`;
   }
 
@@ -413,23 +435,25 @@
     const q = EX.questions[EX.idx]; if (!q) return;
     const pick = EX.answers[q.id];
     $('#qbox').innerHTML = `
-      <div class="row sp"><span class="chip on">سؤال ${EX.idx + 1} من ${EX.questions.length}</span>
+      <div class="row sp"><span class="chip on">${ordLabel(EX.idx)} من ${EX.questions.length}</span>
         <button class="iconbtn" onclick="App.bookmark('${q.id}',this)" title="حفظ السؤال">${icon('bookmark')}</button></div>
       <div class="qtext ${q.ltr ? 'en' : ''}">${esc(q.text)}</div>
       <div class="opts">
         ${(q.options || []).map((o, j) => `<div class="opt ${q.ltr ? 'en' : ''} ${pick === j ? 'sel' : ''}" onclick="App.pick(${j})">
-          <span class="l">${q.ltr ? String.fromCharCode(65 + j) : ['أ', 'ب', 'ج', 'د'][j]}</span><span>${esc(o)}</span></div>`).join('')}
-      </div>
-      <div class="row sp" style="margin-top:16px">
-        <button class="btn ghost" ${EX.idx === 0 ? 'disabled' : ''} onclick="App.prev()">${icon('chevron-right')} السابق</button>
-        <button class="btn primary" onclick="App.next()">${EX.idx === EX.questions.length - 1 ? 'تسليم' : 'التالي'} ${icon('chevron-left')}</button>
+          <span class="radio"></span><span>${esc(o)}</span></div>`).join('')}
       </div>`;
+    const nb = $('#btnNext');
+    if (nb) nb.innerHTML = EX.idx === EX.questions.length - 1 ? `${icon('check-circle-2')} تسليم الامتحان` : `${icon('chevron-left')} السؤال التالي`;
+    const pb = $('#btnPrev');
+    if (pb) pb.disabled = EX.idx === 0;
     $$('#qnav button').forEach((b, i) => {
       b.classList.toggle('done', EX.answers[EX.questions[i].id] != null);
       b.classList.toggle('cur', i === EX.idx);
     });
     const answered = Object.keys(EX.answers).length;
-    $('#pg').style.width = (answered / EX.questions.length * 100) + '%';
+    const pct = Math.round(answered / EX.questions.length * 100);
+    $('#pg').style.width = pct + '%';
+    const pp = $('#pgpct'); if (pp) pp.textContent = pct + '%';
     paint();
   }
 
@@ -437,7 +461,8 @@
     if (!EX) return;
     const t = $('#tval'); if (!t) return;
     const l = Math.max(0, EX.left);
-    t.textContent = String(Math.floor(l / 60)).padStart(2, '0') + ':' + String(l % 60).padStart(2, '0');
+    const h = Math.floor(l / 3600), m = Math.floor((l % 3600) / 60), ss = l % 60;
+    t.textContent = [h, m, ss].map(v => String(v).padStart(2, '0')).join(':');
     const box = $('#timer'); if (box) box.classList.toggle('low', l <= 60);
   }
   let tickTimer = null;
@@ -446,18 +471,76 @@
     tickTimer = setInterval(() => {
       if (!EX) { clearInterval(tickTimer); return; }
       EX.left--; tick();
+      autosaveAttempt(false);
       if (EX.left <= 0) { clearInterval(tickTimer); App.finish(true); }
     }, 1000);
   }
 
-  function pick(j) { const q = EX.questions[EX.idx]; EX.answers[q.id] = j; paintQ(); }
+  let lastAutosave = 0;
+  async function autosaveAttempt(force) {
+    if (!EX || !Store.isCloud || !Store.user) return;
+    const now = Date.now();
+    if (!force && now - lastAutosave < 8000) return;
+    lastAutosave = now;
+    try { EX.rowId = await Store.saveAttempt(EX, EX.rowId); } catch (e) { console.error('autosave', e); }
+  }
+
+  function pick(j) { const q = EX.questions[EX.idx]; EX.answers[q.id] = j; paintQ(); autosaveAttempt(false); }
   function next() { if (EX.idx < EX.questions.length - 1) { EX.idx++; paintQ(); } else App.finish(false); }
   function prev() { if (EX.idx > 0) { EX.idx--; paintQ(); } }
   function jump(i) { EX.idx = i; paintQ(); }
-  function quitExam() { if (confirm('تخرج من الامتحان؟ مش هيتسجل.')) { clearInterval(tickTimer); EX = null; go('exams'); } }
+
+  async function pauseExam() {
+    if (!EX) return;
+    clearInterval(tickTimer);
+    await autosaveAttempt(true);
+    EX = null;
+    toast('تم حفظ تقدمك — كمّل في أي وقت خلال 8 ساعات');
+    go('exams');
+  }
+
+  async function resumeAttempt(id) {
+    const rows = await Store.myAttempts();
+    const a = rows.find(x => String(x.id) === String(id));
+    if (!a) return toast('المحاولة مش موجودة');
+    EX = {
+      id: a.exam_id, title: a.title, subject: a.subject, minutes: a.minutes,
+      questions: a.questions || [], practice: !!a.practice,
+      answers: a.answers || {}, idx: a.idx || 0,
+      left: Math.max(1, Number(a.left_seconds) || 1),
+      t0: Date.now() - Math.max(0, (a.minutes || 0) * 60 - (Number(a.left_seconds) || 0)) * 1000,
+      rowId: a.id
+    };
+    if (Date.now() - new Date(a.paused_at).getTime() > 8 * 3600 * 1000) {
+      toast('عدّت 8 ساعات على الإيقاف — هيتم تسليم الامتحان تلقائيًا');
+      return finish(true);
+    }
+    go('exam/' + a.exam_id);
+  }
+
+  async function discardAttempt(id) {
+    if (!confirm('تحذف المحاولة المتوقفة؟ إجاباتها مش هتتسجل.')) return;
+    await Store.deleteAttempt(id);
+    render();
+  }
+
+  function quitExam() {
+    if (!confirm('تخرج من الامتحان؟ تقدمك مش هيتسجل.')) return;
+    clearInterval(tickTimer);
+    const rowId = EX && EX.rowId;
+    EX = null;
+    if (rowId) Store.deleteAttempt(rowId).catch(() => {});
+    go('exams');
+  }
 
   async function finish(auto) {
     if (!EX) return;
+    const totalSecs = (EX.minutes || 0) * 60;
+    const activeSecs = totalSecs - EX.left;
+    if (!auto && !EX.practice && activeSecs < totalSecs / 2) {
+      const wait = Math.max(1, Math.ceil((totalSecs / 2 - activeSecs) / 60));
+      return toast(`التسليم متاح بعد نصف وقت الامتحان على الأقل — متبقي ~${wait} دقيقة`);
+    }
     clearInterval(tickTimer);
     const unanswered = EX.questions.filter(q => EX.answers[q.id] == null).length;
     if (!auto && unanswered && !confirm(`فيه ${unanswered} سؤال من غير إجابة. تسلّم؟`)) return;
@@ -477,6 +560,7 @@
         await Store.refreshProfile();
       } catch (e) { console.error(e); toast('تعذر حفظ النتيجة'); }
     }
+    if (EX.rowId) { try { await Store.deleteAttempt(EX.rowId); } catch (e) {} }
     LAST = Object.assign({ questions: EX.questions, items }, result);
     EX = null;
     go('result/' + (result.id || 'last'));
@@ -1357,7 +1441,7 @@
       catch (e) { toast('مش قادر أرسل البلاغ دلوقتي'); }
     },
     startExam, startPractice, startDaily, startWeak,
-    pick, next, prev, jump, finish, quitExam, bookmark: async (qid, el) => {
+    pick, next, prev, jump, finish, quitExam, pauseExam, resumeAttempt, discardAttempt, bookmark: async (qid, el) => {
       const on = await Store.toggleBookmark(qid); if (el) el.style.color = on ? 'var(--orange)' : '';
       toast(on ? 'تم حفظ السؤال ★' : 'تم إزالة الحفظ');
     },
