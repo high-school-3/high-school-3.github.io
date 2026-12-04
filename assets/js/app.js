@@ -529,13 +529,13 @@
   }
 
   async function discardAttempt(id) {
-    if (!confirm('تحذف المحاولة المتوقفة؟ إجاباتها مش هتتسجل.')) return;
+    if (!await uiConfirm('تحذف المحاولة المتوقفة؟ إجاباتها مش هتتسجل.', 'حذف')) return;
     await Store.deleteAttempt(id);
     render();
   }
 
-  function quitExam() {
-    if (!confirm('تخرج من الامتحان؟ تقدمك مش هيتسجل.')) return;
+  async function quitExam() {
+    if (!await uiConfirm('تخرج من الامتحان؟ تقدمك مش هيتسجل.', 'خروج')) return;
     clearInterval(tickTimer);
     const rowId = EX && EX.rowId;
     EX = null;
@@ -565,7 +565,7 @@
     }
     clearInterval(tickTimer);
     const unanswered = EX.questions.filter(q => EX.answers[q.id] == null).length;
-    if (!auto && unanswered && !confirm(`فيه ${unanswered} سؤال من غير إجابة. تسلّم؟`)) return;
+    if (!auto && unanswered && !await uiConfirm(`فيه ${unanswered} سؤال من غير إجابة. تسلّم؟`, 'تسليم')) return;
     const items = EX.questions.map(q => ({ qid: q.id, pick: EX.answers[q.id] == null ? -1 : EX.answers[q.id], ok: EX.answers[q.id] === q.correct, subject: q.subject }));
     const score = items.filter(i => i.ok).length, total = items.length;
     const percent = Math.round(score / total * 100);
@@ -1605,11 +1605,11 @@
   async function uploadAvatar(input) {
     const f = input && input.files && input.files[0];
     if (!f) return;
-    if (!/^image\//.test(f.type)) { alert('اختار صورة (JPG أو PNG).'); return; }
+    if (!/^image\//.test(f.type)) { toast('اختار صورة (JPG أو PNG).'); return; }
     const url = URL.createObjectURL(f);
     const img = new Image();
     img.onload = () => { CROP = { img, url, s: 1, x: 0, y: 0 }; openCrop(); };
-    img.onerror = () => { URL.revokeObjectURL(url); alert('الصورة مش مقروءة'); };
+    img.onerror = () => { URL.revokeObjectURL(url); toast('الصورة مش مقروءة'); };
     img.src = url;
     input.value = '';
   }
@@ -1673,7 +1673,7 @@
       toast('تم حفظ الصورة');
       render();
     } catch (e) {
-      alert('مش قدرنا نحفظ الصورة: ' + (e.message || e));
+      toast('مش قدرنا نحفظ الصورة: ' + (e.message || e));
       if (btn) { btn.disabled = false; btn.textContent = 'حفظ الصورة'; }
     }
   }
@@ -1705,18 +1705,18 @@
     if (!el) return;
     const v = String(el.value || '').trim().slice(0, 240);
     try { await Store.updateProfile({ bio: v || null }); toast(v ? 'تم حفظ النبذة' : 'تم مسح النبذة'); }
-    catch (e) { alert('مش قدرنا نحفظ: ' + (e.message || e)); }
+    catch (e) { toast('مش قدرنا نحفظ: ' + (e.message || e)); }
   }
 
   async function savePhone() {
     const el = document.getElementById('accPhone');
     if (!el) return;
     const v = String(el.value || '').trim();
-    if (v && !/^[0-9+\-\s()]{6,20}$/.test(v)) { alert('اكتب رقم موبايل صحيح أو سيب الخانة فاضية.'); return; }
+    if (v && !/^[0-9+\-\s()]{6,20}$/.test(v)) { toast('اكتب رقم موبايل صحيح أو سيب الخانة فاضية.'); return; }
     try {
       await Store.updateProfile({ phone: v || null });
       toast(v ? 'تم حفظ رقم الموبايل' : 'تم مسح الرقم');
-    } catch (e) { alert('مش قدرنا نحفظ: ' + (e.message || e)); }
+    } catch (e) { toast('مش قدرنا نحفظ: ' + (e.message || e)); }
   }
 
   async function openProfile(userId) {
@@ -1908,6 +1908,39 @@
     const d = document.createElement('div'); d.className = 'toast'; d.textContent = msg;
     document.body.appendChild(d); setTimeout(() => d.remove(), 2600);
   }
+  function uiConfirm(msg, okLabel) {
+    return new Promise(res => {
+      const el = document.createElement('div');
+      el.className = 'modal-bg';
+      el.innerHTML = `<div class="modal" style="max-width:380px">
+        <p style="margin:0 0 18px;line-height:1.8">${esc(msg)}</p>
+        <div class="row" style="justify-content:flex-end;gap:8px">
+          <button class="btn" data-x="0">إلغاء</button>
+          <button class="btn primary" data-x="1">${esc(okLabel || 'تأكيد')}</button>
+        </div></div>`;
+      el.onclick = (e) => { const b = e.target.closest('[data-x]'); if (e.target === el || b) { el.remove(); res(!!(b && b.dataset.x === '1')); } };
+      document.body.appendChild(el);
+    });
+  }
+  function uiPrompt(msg, ph, defVal) {
+    return new Promise(res => {
+      const el = document.createElement('div');
+      el.className = 'modal-bg';
+      el.innerHTML = `<div class="modal" style="max-width:380px">
+        <p style="margin:0 0 12px;line-height:1.8">${esc(msg)}</p>
+        <label class="field"><input id="uiPromptIn" placeholder="${esc(ph || '')}" value="${esc(defVal || '')}"></label>
+        <div class="row" style="justify-content:flex-end;gap:8px;margin-top:14px">
+          <button class="btn" data-x="0">إلغاء</button>
+          <button class="btn primary" data-x="1">حسنًا</button>
+        </div></div>`;
+      const done = (v) => { el.remove(); res(v); };
+      el.onclick = (e) => { const b = e.target.closest('[data-x]'); if (e.target === el) done(null); else if (b) done(b.dataset.x === '1' ? el.querySelector('#uiPromptIn').value : null); };
+      el.onkeydown = (e) => { if (e.key === 'Enter') done(el.querySelector('#uiPromptIn').value); if (e.key === 'Escape') done(null); };
+      document.body.appendChild(el);
+      el.querySelector('#uiPromptIn').focus();
+    });
+  }
+
   function openSession(day) {
     const subs = Store.content().subjects;
     const el = document.createElement('div');
@@ -2089,7 +2122,8 @@
       try { await Store.markNotificationsRead(); } catch (e) {}
     },
     async reportQ(qid) {
-      const reason = window.prompt('اكتب المشكلة في السؤال (اختياري):') || '';
+      const reason = await uiPrompt('اكتب المشكلة في السؤال (اختياري):', 'مثال: الإجابة الصحيحة غلط');
+      if (reason === null) return;
       try { await Store.reportQuestion(qid, reason); toast('تم إرسال البلاغ، شكرًا لك'); }
       catch (e) { toast('مش قادر أرسل البلاغ دلوقتي'); }
     },
@@ -2168,7 +2202,7 @@
     },
     async chatDelete(id) {
       const m = CHAT.msgs.find(x => String(x.id) === String(id)); if (!m) return;
-      if (!confirm('تمسح الرسالة؟')) return;
+      if (!await uiConfirm('تمسح الرسالة؟', 'مسح')) return;
       try {
         await Store.chatDelete(id, m.image_url, m.file_url);
         CHAT.msgs = CHAT.msgs.filter(x => String(x.id) !== String(id));
@@ -2274,7 +2308,7 @@
       } catch (e) {}
     },
     async chatAddChannel() {
-      const name = window.prompt('اسم القناة الجديدة:');
+      const name = await uiPrompt('اسم القناة الجديدة:', 'مثال: مراجعة كيمياء');
       if (!name || !name.trim()) return;
       try {
         await Store.chatCreateChannel(name.trim(), 'text');
@@ -2284,7 +2318,7 @@
     },
     async chatRenameChannel() {
       const c = chatChannel(CHAT.active); if (!c) return;
-      const name = window.prompt('اسم القناة:', c.name);
+      const name = await uiPrompt('اسم القناة:', '', c.name);
       if (!name || !name.trim()) return;
       try {
         await Store.chatRenameChannel(c.id, name.trim());
@@ -2294,7 +2328,7 @@
     },
     async chatDeleteChannel() {
       const c = chatChannel(CHAT.active); if (!c) return;
-      if (!confirm('تمسح قناة "' + c.name + '"؟')) return;
+      if (!await uiConfirm('تمسح قناة "' + c.name + '"؟', 'مسح')) return;
       try {
         await Store.chatDeleteChannel(c.id);
         CHAT.active = 'general';
