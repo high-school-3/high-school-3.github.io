@@ -5,6 +5,12 @@
   const $ = (s, r) => (r || document).querySelector(s);
   const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const avImg = (url, uid) => {
+    if (url) return `<img src="${esc(url)}" alt="" style="width:100%;height:100%;object-fit:cover;display:block">`;
+    let h = 0; const s2 = String(uid || 'student');
+    for (let i = 0; i < s2.length; i++) h = (h * 31 + s2.charCodeAt(i)) >>> 0;
+    return `<img src="assets/img/avatars/a${(h % 8) + 1}.svg" alt="" style="width:100%;height:100%;object-fit:cover;display:block">`;
+  };
   const icon = (n) => `<i data-lucide="${n}"></i>`;
   const paint = () => { if (window.lucide) window.lucide.createIcons(); };
   const nf = (n) => Number(n || 0).toLocaleString('en-US');
@@ -103,7 +109,7 @@
           <a class="btn sm ghost" href="/">${icon('external-link')} الموقع</a>
           <div class="tb-user">
             <div class="ta-r"><b>${esc(p.full_name || 'أدمن')}</b><small>${esc(roleLabel(p.role))}</small></div>
-            <div class="avatar" title="${esc(p.full_name || '')}">${esc(String(p.full_name || 'A').charAt(0).toUpperCase())}</div>
+            <div class="avatar" title="${esc(p.full_name || '')}">${avImg(p.avatar_url, Store.user && Store.user.id)}</div>
           </div>
           <button class="iconbtn" onclick="A.logout()" title="خروج">${icon('log-out')}</button>
         </div>
@@ -175,7 +181,7 @@
     const me = Store.profile || {};
 
     return `<div class="ov-hero card">
-        <div class="avatar lg">${esc(String(me.full_name || 'A').charAt(0).toUpperCase())}</div>
+        <div class="avatar lg">${avImg(me.avatar_url, Store.user && Store.user.id)}</div>
         <div style="flex:1;min-width:180px">
           <div class="sm mut">لوحة التحكم الرئيسية</div>
           <h2 style="font-size:20px;margin:2px 0 4px">أهلاً، ${esc(me.full_name || 'أدمن')}</h2>
@@ -217,7 +223,7 @@
           <div class="card-h"><h3>${icon('users')} آخر الطلاب نشاطاً</h3><span class="link" onclick="A.tab('students')">الكل</span></div>
           ${recent.length ? `<table class="tbl"><thead><tr><th>الطالب</th><th>الإيميل</th><th>الجهاز</th><th>آخر ظهور</th><th>الحالة</th><th></th></tr></thead><tbody>
             ${recent.map(p => `<tr>
-              <td><div class="stu-cell"><div class="av-sm">${esc(String(p.full_name || 'ط').charAt(0))}</div><div><b>${esc(p.full_name || 'طالب')}</b><div class="xs mut ltr">${esc(String(p.id).slice(0, 8))}</div></div></div></td>
+              <td><div class="stu-cell"><div class="av-sm">${avImg(p.avatar_url, p.id)}</div><div><b>${esc(p.full_name || 'طالب')}</b><div class="xs mut ltr">${esc(String(p.id).slice(0, 8))}</div></div></div></td>
               <td class="xs ltr">${esc(p.email || '—')}</td>
               <td class="xs"><span class="row" style="gap:5px">${icon(devIcon(p.device_info))} ${esc(devShort(p.device_info))}</span></td>
               <td class="xs">${ago(p.last_seen)}</td>
@@ -351,7 +357,7 @@
       const avg = rs.length ? Math.round(rs.reduce((a, r) => a + Number(r.percent || 0), 0) / rs.length) : 0;
       const st = statusOf(p);
       return `<tr>
-        <td><div class="stu-cell"><div class="av-sm">${p.avatar_url ? `<img src="${esc(p.avatar_url)}" alt="" style="width:100%;height:100%;border-radius:50%;object-fit:cover">` : esc(String(p.full_name || 'ط').charAt(0))}</div>
+        <td><div class="stu-cell"><div class="av-sm">${avImg(p.avatar_url, p.id)}</div>
           <div><b>${esc(p.full_name || '—')}</b><div class="xs mut ltr">${esc(String(p.id).slice(0, 8))}</div></div></div></td>
         <td class="ltr" style="font-size:12px">${esc(p.email || '')}</td>
         <td class="xs ltr">${esc(p.phone || '—')}</td>
@@ -663,7 +669,7 @@
       el.innerHTML = `<div class="modal" style="max-width:640px">
         <div class="row sp" style="margin-bottom:12px">
           <div class="stu-cell">
-            <div class="av-sm">${p.avatar_url ? `<img src="${esc(p.avatar_url)}" alt="" style="width:100%;height:100%;border-radius:50%;object-fit:cover">` : esc(String(p.full_name || 'ط').charAt(0))}</div>
+            <div class="av-sm">${avImg(p.avatar_url, p.id)}</div>
             <h3>${esc(p.full_name || 'طالب')}</h3>
           </div>
           <button class="iconbtn" onclick="this.closest('.modal-bg').remove()">${icon('x')}</button></div>
