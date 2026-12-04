@@ -73,7 +73,6 @@
       </header>
       <aside class="sidebar" id="sidebar">
         ${NAV.map(([k, t, ic]) => `<a class="nav ${active === k ? 'on' : ''}" href="#/${k}" onclick="App.closeNav()">${icon(ic)}<span>${t}</span>${k === 'mistakes' ? '<span class="badge-mini">جديد</span>' : ''}</a>`).join('')}
-        ${Store.isAdmin() ? `<a class="nav" href="/admin.html">${icon('shield-check')}<span>لوحة تحكم الأدمن</span></a>` : ''}
         <div class="promo">
           <div class="cr">👑</div>
           <b>نسخة احترافية مجانية</b>
@@ -823,7 +822,6 @@
             <div><b>${esc((Store.profile || {}).full_name || '')}</b><div class="xs mut">${esc((Store.user || {}).email || '')}</div></div></div>
           <div class="row" style="margin-top:14px;gap:8px;flex-wrap:wrap">
             <button class="btn sm ghost" onclick="App.go('account')">${icon('user-cog')} صفحة الحساب</button>
-            ${Store.isAdmin() ? `<a class="btn sm ghost" href="/admin.html">${icon('shield')} لوحة الأدمن</a>` : ''}
             <button class="btn sm danger" onclick="App.signOut()">${icon('log-out')} خروج</button>
           </div>
         </div>
@@ -965,14 +963,27 @@
 
   /* ---------- render ---------- */
   let currentRoute = 'home';
+  function showFatal(e) {
+    try {
+      document.body.innerHTML = `<div style="min-height:60vh;display:grid;place-items:center;padding:24px">
+        <div class="card" style="max-width:420px;text-align:center">
+          <h3>حصلت مشكلة في تحميل الصفحة</h3>
+          <div class="xs mut" style="margin:8px 0 14px">${esc(String((e && e.message) || e || ''))}</div>
+          <button class="btn primary" onclick="location.reload()">إعادة تحميل</button>
+        </div></div>`;
+    } catch (_) {}
+  }
+
   async function render() {
     const r = route();
     const view = $('#view');
+    if (r.name !== 'exam') clearInterval(tickTimer);
     if (!Store.user) {
       document.body.innerHTML = authScreen(r.name === 'register' ? 'register' : 'login');
       paint(); return;
     }
-    if (!Store.content()) await Store.loadContent();
+    try { if (!Store.content()) await Store.loadContent(); }
+    catch (e) { console.error('content', e); }
     if (r.name !== currentRoute) { currentRoute = r.name; }
     const map = {
       home: viewHome, bank: viewBank, exams: viewExams, exam: viewExam, result: viewResult,
@@ -980,6 +991,15 @@
       leaderboard: viewLeaderboard, library: viewLibrary, settings: viewSettings, account: viewAccount
     };
     const fn = map[r.name] || viewHome;
+    const cc = Store.content() || {};
+    const needsContent = ['home', 'bank', 'exams', 'exam', 'analysis', 'mistakes', 'leaderboard'].indexOf(r.name) >= 0;
+    if (needsContent && !(cc.subjects && cc.subjects.length)) {
+      document.body.innerHTML = shell(r.name, `<div class="card"><div class="empty">${icon('wifi-off')}
+        مفيش بيانات محتوى محمّلة<br><small>اتأكد من الاتصال بالإنترنت وجرّب تاني</small>
+        <div style="margin-top:12px"><button class="btn primary sm" onclick="location.reload()">إعادة التحميل</button></div></div></div>`);
+      paint();
+      return;
+    }
     let content = '';
     try { content = await fn(r.param); } catch (e) { console.error(e); content = `<div class="card"><div class="empty">حصل خطأ في تحميل الصفحة<br><small>${esc(e.message)}</small></div></div>`; }
     const navKey = r.name === 'exam' ? 'exams' : r.name === 'result' ? 'exams' : r.name;
@@ -1026,8 +1046,10 @@
     await Store.init();
     if (Store.user) { try { await Store.loadContent(); } catch (e) { console.error(e); } }
     if (!location.hash) location.hash = '#/home';
-    window.addEventListener('hashchange', () => render());
-    await render();
+    window.addEventListener('hashchange', () => { render().catch((e) => { console.error(e); showFatal(e); }); });
+    window.addEventListener('error', (e) => console.error('app error', e && e.message));
+    window.addEventListener('unhandledrejection', (e) => console.error('app rejection', e && e.reason));
+    try { await render(); } catch (e) { console.error(e); showFatal(e); }
     booted = true;
   }
   document.addEventListener('DOMContentLoaded', boot);
