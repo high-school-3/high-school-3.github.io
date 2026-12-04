@@ -340,10 +340,18 @@
     }, meta || {});
   }
 
-  function startExam(id) {
+  async function startExam(id) {
     const e = Store.exam(id); if (!e) return;
+    if (e.status === 'canceled') return toast('الامتحان ده ملغي');
+    const now = Date.now();
+    if (e.starts_at && now < new Date(e.starts_at).getTime()) return toast('الامتحان لسه مفتحش');
+    if (e.ends_at && now > new Date(e.ends_at).getTime()) return toast('وقت الامتحان خلص');
+    if (e.attempts > 0) {
+      const used = await Store.examAttempts(e.id);
+      if (used >= e.attempts) return toast(`وصلت للحد الأقصى (${e.attempts} محاولة)`);
+    }
     const qs = Store.questionsOf(e.question_ids);
-    EX = { id: e.id, title: e.title, subject: e.subject, minutes: e.minutes || 15, questions: shuffle(qs), practice: false, answers: {}, idx: 0, left: (e.minutes || 15) * 60, t0: Date.now() };
+    EX = { id: e.id, title: e.title, subject: e.subject, minutes: (e.minutes || 15) + (e.extra_minutes || 0), questions: shuffle(qs), practice: false, answers: {}, idx: 0, left: (e.minutes || 15) * 60, t0: Date.now() };
     go('exam/' + e.id);
   }
   function startPractice(cid) {
@@ -497,6 +505,7 @@
         ${(q.options || []).map((o, j) => `<div class="opt ${q.ltr ? 'en' : ''} ${j === q.correct ? 'ok' : j === it.pick ? 'bad' : ''}" style="pointer-events:none;margin-bottom:6px">
           <span class="l">${q.ltr ? String.fromCharCode(65 + j) : ['أ', 'ب', 'ج', 'د'][j]}</span><span>${esc(o)}</span></div>`).join('')}
         ${q.explanation ? `<div class="notice blue" style="margin-top:8px">${icon('info')}<div><b>الشرح:</b> ${esc(q.explanation)}</div></div>` : ''}
+        <div style="margin-top:8px"><button class="chip" onclick="App.reportQ('${q.id}')">${icon('flag')} بلّغ عن خطأ في السؤال</button></div>
       </div>`;
     }).join('');
 
@@ -963,6 +972,17 @@
 
   /* ---------- render ---------- */
   let currentRoute = 'home';
+  function blockedScreen(pf, suspended) {
+    const until = pf.suspended_until ? new Date(pf.suspended_until).toLocaleString('ar-EG') : '';
+    return `<div class="auth-wrap"><div class="auth-card" style="text-align:center">
+      <div style="color:var(--orange)">${icon('shield-alert')}</div>
+      <h2 style="margin-top:10px">${suspended ? 'الحساب موقوف مؤقتًا' : 'الحساب محظور'}</h2>
+      <p class="sub">${suspended ? `الحساب موقوف لحد ${esc(until)}` : 'تم إيقاف حسابك. كلّم إدارة المدرسة.'}</p>
+      ${pf.blocked_reason ? `<div class="notice" style="margin-top:10px">${icon('info')}<div>${esc(pf.blocked_reason)}</div></div>` : ''}
+      <button class="btn ghost" style="margin-top:14px" onclick="App.signOut()">خروج</button>
+    </div></div>`;
+  }
+
   function showFatal(e) {
     try {
       document.body.innerHTML = `<div style="min-height:60vh;display:grid;place-items:center;padding:24px">
@@ -978,6 +998,12 @@
     const r = route();
     const view = $('#view');
     if (r.name !== 'exam') clearInterval(tickTimer);
+    if (Store.user && Store.isCloud) {
+      const pf = Store.profile || {};
+      const until = pf.suspended_until ? new Date(pf.suspended_until) : null;
+      const suspended = until && until.getTime() > Date.now();
+      if (pf.blocked || suspended) { document.body.innerHTML = blockedScreen(pf, suspended); paint(); return; }
+    }
     if (!Store.user) {
       document.body.innerHTML = authScreen(r.name === 'register' ? 'register' : 'login');
       paint(); return;
@@ -1027,7 +1053,26 @@
     toggleNav() { const s = $('#sidebar'); if (s) s.classList.toggle('open'); },
     closeNav() { const s = $('#sidebar'); if (s) s.classList.remove('open'); },
     toggleTheme, setTheme,
-    notify() { toast('مفيش إشعارات جديدة — كمّل مذاكرتك 💪'); },
+    notify: async () => {
+      let rows = [];
+      try { rows = await Store.notificationsList(); } catch (e) {}
+      const el = document.createElement('div'); el.className = 'modal-bg';
+      el.onclick = (e) => { if (e.target === el) el.remove(); };
+      el.innerHTML = `<div class="modal"><div class="row sp" style="margin-bottom:12px"><h3>الإشعارات</h3>
+        <button class="iconbtn" onclick="this.closest('.modal-bg').remove()">${icon('x')}</button></div>
+        ${rows.length ? rows.map(n => `<div class="card" style="margin-bottom:8px">
+            <div class="row sp"><b>${esc(n.title)}</b><span class="xs mut">${new Date(n.created_at).toLocaleDateString('ar-EG')}</span></div>
+            ${n.body ? `<div class="sm mut" style="margin-top:4px">${esc(n.body)}</div>` : ''}
+          </div>`).join('') : '<div class="empty">مفيش إشعارات جديدة</div>'}
+      </div>`;
+      document.body.appendChild(el); paint();
+      try { await Store.markNotificationsRead(); } catch (e) {}
+    },
+    async reportQ(qid) {
+      const reason = window.prompt('اكتب المشكلة في السؤال (اختياري):') || '';
+      try { await Store.reportQuestion(qid, reason); toast('تم إرسال البلاغ، شكرًا لك'); }
+      catch (e) { toast('مش قادر أرسل البلاغ دلوقتي'); }
+    },
     startExam, startPractice, startDaily, startWeak,
     pick, next, prev, jump, finish, quitExam, bookmark: async (qid, el) => {
       const on = await Store.toggleBookmark(qid); if (el) el.style.color = on ? 'var(--orange)' : '';
@@ -1044,7 +1089,7 @@
     if (booted) return;
     try { document.documentElement.dataset.theme = localStorage.getItem('hs3:theme') || 'dark'; } catch (e) {}
     await Store.init();
-    if (Store.user) { try { await Store.loadContent(); } catch (e) { console.error(e); } }
+    if (Store.user) { try { await Store.loadContent(); } catch (e) { console.error(e); } try { Store.touch(); } catch (e) {} }
     if (!location.hash) location.hash = '#/home';
     window.addEventListener('hashchange', () => { render().catch((e) => { console.error(e); showFatal(e); }); });
     window.addEventListener('error', (e) => console.error('app error', e && e.message));
