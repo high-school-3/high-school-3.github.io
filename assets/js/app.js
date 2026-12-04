@@ -1,0 +1,1035 @@
+/* ============================================================
+   High School 3 — التطبيق
+   ============================================================ */
+(function () {
+  const $ = (s, r) => (r || document).querySelector(s);
+  const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const nf = (n) => Number(n || 0).toLocaleString('en-US');
+  const CFG = window.HS3_CONFIG || {};
+  const DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+  const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+  const charts = {};
+  let EX = null;           // الامتحان الحالي
+  let LAST = null;         // آخر نتيجة
+  let TUTOR = [];          // محادثة المدرس الذكي
+  let booted = false;
+
+  const fmtDate = (d) => `${d.getDate()} ${MONTHS[d.getMonth()]}`;
+  const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const icon = (n, cls) => `<i data-lucide="${n}"${cls ? ` class="${cls}"` : ''}></i>`;
+  const paint = () => { if (window.lucide) window.lucide.createIcons(); };
+
+  /* ---------- theme ---------- */
+  function theme() { return document.documentElement.dataset.theme || 'dark'; }
+  function setTheme(t) {
+    if (t === 'system') t = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+    document.documentElement.dataset.theme = t;
+    try { localStorage.setItem('hs3:theme', t); } catch (e) {}
+    render();
+  }
+  function toggleTheme() { setTheme(theme() === 'dark' ? 'light' : 'dark'); }
+
+  /* ---------- router ---------- */
+  function go(p) { location.hash = '#/' + String(p).replace(/^#?\/?/, ''); }
+  function route() {
+    const raw = location.hash.replace(/^#\/?/, '') || 'home';
+    const parts = raw.split('/');
+    return { name: parts[0] || 'home', param: parts[1] || '' };
+  }
+
+  /* ---------- app shell ---------- */
+  const NAV = [
+    ['home', 'الرئيسية', 'home'],
+    ['exams', 'الامتحانات', 'file-text'],
+    ['bank', 'بنك الأسئلة', 'library-big'],
+    ['analysis', 'التحليل والإحصائيات', 'trending-up'],
+    ['schedule', 'جدول المذاكرة', 'calendar-days'],
+    ['mistakes', 'مراجعة الأخطاء', 'rotate-ccw'],
+    ['tutor', 'المدرس الذكي', 'bot'],
+    ['leaderboard', 'لوحة الترتيب', 'trophy'],
+    ['library', 'المكتبة التعليمية', 'book-open'],
+    ['settings', 'الإعدادات', 'settings']
+  ];
+
+  function shell(active, content) {
+    const p = Store.profile || {};
+    const name = p.full_name || (Store.user && Store.user.name) || 'طالب';
+    const xp = p.xp || 0;
+    const level = Math.max(1, Math.floor(xp / 500) + 1);
+    return `
+    <div class="shell">
+      <header class="topbar">
+        <button class="iconbtn hamb" onclick="App.toggleNav()" aria-label="القائمة">${icon('menu')}</button>
+        <div class="brand"><span class="cap">${icon('graduation-cap')}</span>
+          <div>High School 3<small>Complete Study Platform</small></div></div>
+        <div class="tb-user">
+          <div class="lvl">${icon('crown')}<span>المستوى ${level}</span></div>
+          <div class="xp">${icon('star')}<span class="num">${nf(xp)} XP</span></div>
+          <button class="iconbtn" onclick="App.notify()" aria-label="الإشعارات">${icon('bell')}<span class="dot">3</span></button>
+          <button class="iconbtn" onclick="App.toggleTheme()" aria-label="الوضع الليلي">${icon(theme() === 'dark' ? 'sun' : 'moon')}</button>
+          <div class="avatar" onclick="App.go('account')" title="${esc(name)}">${esc(String(name).trim().charAt(0).toUpperCase())}</div>
+        </div>
+      </header>
+      <aside class="sidebar" id="sidebar">
+        ${NAV.map(([k, t, ic]) => `<a class="nav ${active === k ? 'on' : ''}" href="#/${k}" onclick="App.closeNav()">${icon(ic)}<span>${t}</span>${k === 'mistakes' ? '<span class="badge-mini">جديد</span>' : ''}</a>`).join('')}
+        ${Store.isAdmin() ? `<a class="nav" href="/admin.html">${icon('shield-check')}<span>لوحة تحكم الأدمن</span></a>` : ''}
+        <div class="promo">
+          <div class="cr">👑</div>
+          <b>نسخة احترافية مجانية</b>
+          <span>استمتع بكل المزايا</span>
+        </div>
+      </aside>
+      <main class="main" id="view">${content}</main>
+      <footer class="foot">
+        <span>© 2026 High School 3</span>
+        <a href="#/library">الدعم الفني</a><span>·</span>
+        <a href="#/settings">الشروط والأحكام</a><span>·</span>
+        <a href="#/settings">سياسة الخصوصية</a>
+        <span style="margin-inline:auto;color:var(--mut)">High School 3 · نحو التفوق</span>
+        <div class="socials">${icon('facebook')}${icon('youtube')}${icon('send')}${icon('twitter')}</div>
+      </footer>
+    </div>
+    <nav class="mobnav">
+      ${[['home', 'الرئيسية', 'home'], ['exams', 'الامتحانات', 'file-text'], ['bank', 'الأسئلة', 'library-big'], ['analysis', 'إحصائيات', 'trending-up'], ['tutor', 'المدرس', 'bot']]
+        .map(([k, t, ic]) => `<a href="#/${k}" class="${active === k ? 'on' : ''}">${icon(ic)}<span>${t}</span></a>`).join('')}
+    </nav>`;
+  }
+
+  /* ---------- charts ---------- */
+  function lineChart(id, labels, data, opts) {
+    const el = document.getElementById(id); if (!el || !window.Chart) return;
+    if (charts[id]) charts[id].destroy();
+    const ctx = el.getContext('2d');
+    const g = ctx.createLinearGradient(0, 0, 0, 190);
+    g.addColorStop(0, 'rgba(255,122,24,.42)'); g.addColorStop(1, 'rgba(255,122,24,0)');
+    charts[id] = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels,
+        datasets: [{
+          data, borderColor: '#ff7a18', borderWidth: 2.5, fill: true, backgroundColor: g,
+          tension: .38, pointBackgroundColor: '#ff9d2e', pointBorderColor: '#1a1a24',
+          pointBorderWidth: 2, pointRadius: 4, pointHoverRadius: 6
+        }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false, animation: { duration: 700 },
+        plugins: { legend: { display: false }, tooltip: { backgroundColor: '#1b1b27', borderColor: 'rgba(255,122,24,.4)', borderWidth: 1, padding: 10, displayColors: false, callbacks: { label: (c) => c.parsed.y + '%' } } },
+        scales: {
+          x: { grid: { display: false }, ticks: { color: '#8b8b9e', font: { size: 10, family: 'Cairo' } }, border: { display: false } },
+          y: { min: 0, max: 100, ticks: { color: '#8b8b9e', font: { size: 10, family: 'Inter' }, stepSize: 25, callback: v => v + '%' }, grid: { color: 'rgba(255,255,255,.05)' }, border: { display: false } }
+        }
+      }
+    });
+  }
+
+  /* ---------- home ---------- */
+  async function viewHome() {
+    const [res, mistakes, plan] = await Promise.all([Store.myResults(), Store.myMistakes(), Store.getPlan(iso(new Date()), iso(new Date()))]);
+    const subs = Store.content().subjects;
+    const avg = res.length ? Math.round(res.reduce((a, r) => a + Number(r.percent || 0), 0) / res.length) : 0;
+    const best = res.length ? Math.max(...res.map(r => Number(r.percent || 0))) : 0;
+    const correct = res.reduce((a, r) => a + Number(r.score || 0), 0);
+    const wrong = res.reduce((a, r) => a + (Number(r.total || 0) - Number(r.score || 0)), 0);
+    const hours = (res.reduce((a, r) => a + Number(r.seconds || 0), 0) / 3600);
+    const per = subs.map(s => {
+      const rs = res.filter(r => r.subject === s.slug);
+      return { s, p: rs.length ? Math.round(rs.reduce((a, r) => a + Number(r.percent || 0), 0) / rs.length) : 0, n: rs.length };
+    });
+    const today = new Date();
+    const items = plan.length ? plan[0].items || [] : [];
+    const doneN = items.filter(i => i.done).length;
+    const planPct = items.length ? Math.round(doneN / items.length * 100) : 0;
+    const recent = res.slice(0, 4);
+
+    const html = `
+      ${Store.isCloud ? '' : `<div class="notice" style="margin-bottom:14px">${icon('info')}<div><b>وضع تجريبي:</b> الحسابات والنتائج محفوظة على المتصفح ده فقط. لتفعيل الحسابات السحابية والمدرس الذكي اربط Supabase (التفاصيل في README).</div></div>`}
+      <section class="hero">
+        <div class="hero-art">${heroArt()}</div>
+        <div class="hero-txt">
+          <h1>مرحبًا بك في <em>High School 3</em></h1>
+          <p>منصتك الشاملة لمذاكرة الثانوية العامة وتحقيق أعلى الدرجات</p>
+          <button class="btn primary lg" onclick="App.go('exams')">${icon('play')} ابدأ الآن</button>
+          <div class="tag">مذاكرة أذكى .. مستقبل أفضل</div>
+        </div>
+      </section>
+
+      <section class="quick">
+        <div class="qcard o" onclick="App.go('exams')"><div class="ic">${icon('file-text')}</div><div><h4>الامتحانات التدريبية</h4><p>اختبر نفسك الآن</p></div><span class="arw">${icon('arrow-left')}</span></div>
+        <div class="qcard b" onclick="App.go('bank')"><div class="ic">${icon('library-big')}</div><div><h4>بنك الأسئلة</h4><p>كل الأسئلة في مكان واحد</p></div><span class="arw">${icon('arrow-left')}</span></div>
+        <div class="qcard g" onclick="App.go('analysis')"><div class="ic">${icon('bar-chart-3')}</div><div><h4>تحليل مستواك</h4><p>اعرف نقاط قوتك وضعفك</p></div><span class="arw">${icon('arrow-left')}</span></div>
+        <div class="qcard p" onclick="App.go('leaderboard')"><div class="ic">${icon('trophy')}</div><div><h4>لوحة الترتيب</h4><p>نافس وحقق المركز الأول</p></div><span class="arw">${icon('arrow-left')}</span></div>
+      </section>
+
+      <section class="dash" style="margin-top:14px">
+        <div class="card">
+          <div class="card-h"><h3>${icon('target')} نسبة النجاح العامة</h3><span class="link">${icon('trending-up')}</span></div>
+          <div class="row" style="gap:16px">
+            <div class="ring" style="--p:${avg};--c:${avg >= 70 ? '#22c55e' : avg >= 50 ? '#f59e0b' : '#ff7a18'}"><div>${avg}%<small>متوسطك</small></div></div>
+            <div class="legend">
+              ${per.map(x => `<div class="li"><span class="dotc" style="background:${x.s.color}"></span>${esc(x.s.short)}<b>${x.n ? x.p + '%' : '—'}</b></div>`).join('')}
+            </div>
+          </div>
+          <div class="sm mut" style="margin-top:12px">${res.length ? `أعلى نتيجة <b style="color:var(--txt)" class="num">${best}%</b> · عدد الامتحانات <b style="color:var(--txt)" class="num">${res.length}</b>` : 'لسه محلتش أي امتحان، ابدأ بأول نموذج.'}</div>
+        </div>
+
+        <div class="card">
+          <div class="card-h"><h3>${icon('activity')} تطور مستواك</h3><span class="link" onclick="App.go('analysis')">التفاصيل ${icon('arrow-left')}</span></div>
+          ${res.length ? '<div class="chart-box"><canvas id="homeChart"></canvas></div>' : `<div class="empty">${icon('line-chart')}<div>لسه مفيش نتائج. حل أول امتحان وشوف تطورك هنا.</div><button class="btn sm primary" style="margin-top:10px" onclick="App.go('exams')">ابدأ امتحان</button></div>`}
+        </div>
+
+        <div class="card">
+          <div class="card-h"><h3>${icon('zap')} معلومات سريعة</h3></div>
+          <div class="statline"><span class="ic">${icon('file-check')}</span>عدد الامتحانات<b>${nf(res.length)}</b></div>
+          <div class="statline"><span class="ic">${icon('check-circle-2')}</span>إجابات صحيحة<b>${nf(correct)}</b></div>
+          <div class="statline"><span class="ic">${icon('x-circle')}</span>إجابات خاطئة<b>${nf(wrong)}</b></div>
+          <div class="statline"><span class="ic">${icon('clock')}</span>وقت المذاكرة<b>${hours >= 1 ? hours.toFixed(1) + 'h' : Math.round(hours * 60) + 'm'}</b></div>
+        </div>
+      </section>
+
+      <section class="dash" style="margin-top:14px">
+        <div class="card">
+          <div class="card-h"><h3>${icon('clock-3')} آخر الأنشطة</h3><span class="link" onclick="App.go('analysis')">عرض الكل ${icon('arrow-left')}</span></div>
+          ${recent.length ? recent.map(r => {
+            const s = Store.subject(r.subject) || { short: 'امتحان', color: '#ff7a18' };
+            return `<div class="act"><span class="ic" style="background:${s.color}22;color:${s.color}">${icon('file-text')}</span>
+              <span>${esc(Store.exam(r.exam_id) ? Store.exam(r.exam_id).title : 'امتحان')} · ${esc(s.short)}</span>
+              <span class="t">${rel(r.created_at)}</span></div>`;
+          }).join('') : `<div class="empty">${icon('inbox')}<div>مفيش نشاط لسه</div></div>`}
+        </div>
+
+        <div class="card">
+          <div class="card-h"><h3>${icon('book-open')} المواد الدراسية</h3><span class="link" onclick="App.go('bank')">بنك الأسئلة ${icon('arrow-left')}</span></div>
+          <div class="subj">
+            ${subs.map(s => {
+              const n = Store.questionsOfSubject(s.slug).length;
+              return `<div class="subj-tile" onclick="App.go('bank/${s.slug}')">
+                <div class="ic" style="background:linear-gradient(145deg,${s.color},${s.color}aa)">${icon(s.icon || 'book')}</div>
+                <b>${esc(s.short)}</b><span>${n} سؤال</span></div>`;
+            }).join('')}
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-h"><h3>${icon('calendar-check')} جدول المذاكرة اليومي</h3><span class="link" onclick="App.go('schedule')">${icon('plus')} إضافة</span></div>
+          <div class="row sp" style="margin-bottom:10px"><span class="chip on">${DAYS[today.getDay()]} ${fmtDate(today)}</span><span class="sm mut">${doneN}/${items.length} مكتمل</span></div>
+          ${items.length ? items.slice(0, 4).map(i => `<div class="act"><span class="ic" style="background:${(Store.subject(i.subject) || {}).color || '#ff7a18'}22;color:${(Store.subject(i.subject) || {}).color || '#ff7a18'}">${icon(i.done ? 'check-circle-2' : 'circle')}</span>
+            <span style="${i.done ? 'text-decoration:line-through;opacity:.6' : ''}">${esc(i.title)}</span><span class="t">${esc(i.time || '')}</span></div>`).join('')
+            : `<div class="empty">${icon('calendar-plus')}<div>ابدأ بجدولة أول جلسة</div><button class="btn sm primary" style="margin-top:10px" onclick="App.go('schedule')">أضف جلسة</button></div>`}
+          <div class="bar" style="margin-top:12px"><i style="width:${planPct}%"></i></div>
+          <div class="row sp sm mut" style="margin-top:6px"><span>${planPct}%</span><span>إنجاز اليوم</span></div>
+        </div>
+      </section>`;
+    return html;
+  }
+
+  function rel(t) {
+    const d = new Date(t || Date.now()); const diff = (Date.now() - d.getTime()) / 1000;
+    if (diff < 60) return 'الآن';
+    if (diff < 3600) return `منذ ${Math.round(diff / 60)} دقيقة`;
+    if (diff < 86400) return `منذ ${Math.round(diff / 3600)} ساعة`;
+    if (diff < 172800) return 'أمس';
+    return fmtDate(d);
+  }
+
+  function heroArt() {
+    return `<svg viewBox="0 0 220 170" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="hg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffb056"/><stop offset="1" stop-color="#ff5c00"/></linearGradient>
+        <linearGradient id="hg2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a2a1a"/><stop offset="1" stop-color="#1c1409"/></linearGradient>
+      </defs>
+      <ellipse cx="112" cy="150" rx="70" ry="9" fill="#ff7a18" opacity=".16"/>
+      <g stroke="url(#hg)" stroke-width="1.6" fill="url(#hg2)">
+        <rect x="46" y="112" width="132" height="17" rx="5"/>
+        <rect x="56" y="94" width="112" height="17" rx="5"/>
+        <rect x="66" y="76" width="92" height="17" rx="5"/>
+      </g>
+      <g fill="url(#hg)" opacity=".95">
+        <path d="M112 20 L176 48 L112 76 L48 48 Z"/>
+        <path d="M112 76 L112 92 L96 92 L96 74 Z" opacity=".7"/>
+      </g>
+      <path d="M176 48 L176 78" stroke="#ff7a18" stroke-width="2.4" stroke-linecap="round"/>
+      <circle cx="176" cy="82" r="4.6" fill="#ffc53d"/>
+      <g opacity=".5" stroke="#ff9d2e" stroke-width="1.2">
+        <path d="M40 30 l6 6 M46 30 l-6 6"/><path d="M186 108 l5 5 M191 108 l-5 5"/>
+      </g>
+    </svg>`;
+  }
+
+  /* ---------- bank ---------- */
+  async function viewBank(param) {
+    const subs = Store.content().subjects;
+    const active = param || 'all';
+    const chapters = active === 'all'
+      ? subs.flatMap(s => Store.chaptersOf(s.slug).map(c => ({ c, s })))
+      : Store.chaptersOf(active).map(c => ({ c, s: Store.subject(active) }));
+    return `
+      <div class="phead"><h2>${icon('library-big')} بنك الأسئلة</h2>
+        <div class="sub">اختر المادة والفصل وابدأ حل الأسئلة</div></div>
+      <div class="tabs" style="margin-bottom:16px">
+        <a class="tab ${active === 'all' ? 'on' : ''}" href="#/bank">الكل</a>
+        ${subs.map(s => `<a class="tab ${active === s.slug ? 'on' : ''}" href="#/bank/${s.slug}">${esc(s.name)}</a>`).join('')}
+      </div>
+      <div class="grid g3">
+        ${chapters.map(({ c, s }) => {
+          const qs = Store.questionsOfChapter(c.id);
+          return `<div class="bank-card">
+            <div class="top"><div class="ic" style="background:linear-gradient(145deg,${s.color},${s.color}aa)">${icon(s.icon || 'book')}</div>
+              <div><h4>${esc(c.title)}</h4><div class="meta">${icon('file-question')} ${qs.length} سؤال</div></div></div>
+            <div class="bar"><i style="width:${qs.length ? 100 : 0}%;background:linear-gradient(90deg,${s.color},${s.color}99)"></i></div>
+            <div class="row sp"><span class="chip">${esc(s.short)}</span>
+              <button class="btn sm primary" ${qs.length ? '' : 'disabled'} onclick="App.startPractice('${c.id}')">ابدأ الحل ${icon('arrow-left')}</button></div>
+          </div>`;
+        }).join('')}
+      </div>`;
+  }
+
+  /* ---------- exams ---------- */
+  async function viewExams() {
+    const subs = Store.content().subjects;
+    const res = await Store.myResults();
+    const today = iso(new Date());
+    const dailyDone = res.some(r => r.exam_id === 'daily-' + today);
+    const mistakes = await Store.myMistakes();
+    return `
+      <div class="phead"><h2>${icon('file-text')} الامتحانات</h2><div class="sub">نماذج تدريبية، تحدّي يومي، وامتحان لنقاط ضعفك</div></div>
+      <div class="grid g2" style="margin-bottom:16px">
+        <div class="card exam-card">
+          <div class="strip" style="background:linear-gradient(180deg,#ff9d2e,#ff5c00)"></div>
+          <div class="row sp"><div class="row"><span class="ic" style="width:42px;height:42px;border-radius:12px;display:grid;place-items:center;background:linear-gradient(145deg,#ff9d2e,#ff5c00)">${icon('flame')}</span>
+            <div><h4 style="font-size:15px">تحدي اليوم</h4><p class="sm mut">${CFG.DAILY_CHALLENGE_SIZE || 10} أسئلة من كل المواد · ${CFG.DAILY_CHALLENGE_MINUTES || 5} دقائق</p></div></div>
+            <span class="badge ${dailyDone ? 'g' : ''}">${dailyDone ? 'تم اليوم' : 'جديد'}</span></div>
+          <p class="sm mut" style="margin:12px 0">امتحان جديد كل يوم، ووقت محدود. النتيجة بتتسجل في تحليل مستواك.</p>
+          <button class="btn primary" ${dailyDone ? 'disabled' : ''} onclick="App.startDaily()">${dailyDone ? 'عد بكرة' : 'ابدأ التحدي'} ${icon('play')}</button>
+        </div>
+        <div class="card exam-card">
+          <div class="strip" style="background:linear-gradient(180deg,#f87171,#dc2626)"></div>
+          <div class="row sp"><div class="row"><span class="ic" style="width:42px;height:42px;border-radius:12px;display:grid;place-items:center;background:linear-gradient(145deg,#f87171,#dc2626)">${icon('target')}</span>
+            <div><h4 style="font-size:15px">امتحان نقاط الضعف</h4><p class="sm mut">أسئلة من الأخطاء السابقة</p></div></div>
+            <span class="badge r">${mistakes.length} سؤال</span></div>
+          <p class="sm mut" style="margin:12px 0">المنصة تختار الأسئلة اللي غلطت فيها قبل كده، وتعيد تدريبك عليها.</p>
+          <button class="btn" ${mistakes.length ? '' : 'disabled'} onclick="App.startWeak()">${mistakes.length ? 'ابدأ المراجعة' : 'مفيش أخطاء مسجلة'} ${icon('rotate-ccw')}</button>
+        </div>
+      </div>
+      ${subs.map(s => {
+        const exams = Store.content().exams.filter(e => e.subject === s.slug && e.type !== 'daily');
+        return `<div class="card" style="margin-bottom:14px">
+          <div class="card-h"><h3>${icon(s.icon || 'book')} ${esc(s.name)}</h3>
+            <span class="chip">${Store.questionsOfSubject(s.slug).length} سؤال · ${exams.length} نموذج</span></div>
+          <div class="grid g3">
+            ${exams.map(e => {
+              const rs = res.filter(r => r.exam_id === e.id);
+              const best = rs.length ? Math.max(...rs.map(r => Number(r.percent || 0))) : null;
+              return `<div class="bank-card">
+                <div class="row sp"><b style="font-size:14px">${esc(e.title)}</b><span class="badge ${best == null ? '' : best >= 70 ? 'g' : 'r'}">${best == null ? 'جديد' : best + '%'}</span></div>
+                <div class="meta">${icon('clock')} ${e.minutes} دقيقة · ${icon('file-question')} ${(e.question_ids || []).length} سؤال</div>
+                <button class="btn sm primary" onclick="App.startExam('${e.id}')">${best == null ? 'ابدأ' : 'حاول تاني'} ${icon('arrow-left')}</button>
+              </div>`;
+            }).join('') || `<div class="empty">مفيش نماذج في المادة دي</div>`}
+          </div></div>`;
+      }).join('')}`;
+  }
+
+  /* ---------- exam engine ---------- */
+  const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+  function buildFromQuestions(qs, meta) {
+    return Object.assign({
+      id: 'practice-' + Date.now(), title: 'تدريب', subject: qs[0] ? qs[0].subject : '', minutes: Math.max(5, Math.ceil(qs.length * 1.2)),
+      questions: shuffle(qs), practice: false
+    }, meta || {});
+  }
+
+  function startExam(id) {
+    const e = Store.exam(id); if (!e) return;
+    const qs = Store.questionsOf(e.question_ids);
+    EX = { id: e.id, title: e.title, subject: e.subject, minutes: e.minutes || 15, questions: shuffle(qs), practice: false, answers: {}, idx: 0, left: (e.minutes || 15) * 60, t0: Date.now() };
+    go('exam/' + e.id);
+  }
+  function startPractice(cid) {
+    const qs = Store.questionsOfChapter(cid);
+    if (!qs.length) return toast('مفيش أسئلة في الفصل ده');
+    const ch = Store.content().chapters.find(c => c.id === cid) || {};
+    EX = { id: 'practice-' + cid, title: 'تدريب: ' + (ch.title || ''), subject: ch.subject, minutes: Math.max(5, Math.ceil(qs.length * 1.2)), questions: shuffle(qs), practice: true, answers: {}, idx: 0, left: Math.max(5, Math.ceil(qs.length * 1.2)) * 60, t0: Date.now() };
+    go('exam/practice');
+  }
+  function startDaily() {
+    const today = iso(new Date());
+    const all = Store.content().questions.filter(q => q.active !== false);
+    const size = CFG.DAILY_CHALLENGE_SIZE || 10;
+    // اختيار ثابت لكل يوم (نفس الأسئلة لكل الطلاب)
+    let seed = 0; for (const ch of today) seed = (seed * 31 + ch.charCodeAt(0)) % 100000;
+    const pool = all.slice().sort((a, b) => ((a.id.charCodeAt(a.id.length - 1) + seed) % 97) - ((b.id.charCodeAt(b.id.length - 1) + seed) % 97));
+    EX = { id: 'daily-' + today, title: 'تحدي اليوم ' + fmtDate(new Date()), subject: 'all', minutes: CFG.DAILY_CHALLENGE_MINUTES || 5, questions: pool.slice(0, size), practice: false, answers: {}, idx: 0, left: (CFG.DAILY_CHALLENGE_MINUTES || 5) * 60, t0: Date.now() };
+    go('exam/daily');
+  }
+  async function startWeak() {
+    const ms = await Store.myMistakes();
+    const qs = ms.map(m => Store.question(m.question_id)).filter(Boolean);
+    if (!qs.length) return toast('مفيش أخطاء مسجلة');
+    EX = { id: 'weak-' + Date.now(), title: 'امتحان نقاط الضعف', subject: qs[0].subject, minutes: Math.max(5, Math.ceil(qs.length * 1.2)), questions: shuffle(qs), practice: false, answers: {}, idx: 0, left: Math.max(5, Math.ceil(qs.length * 1.2)) * 60, t0: Date.now() };
+    go('exam/weak');
+  }
+
+  function viewExam() {
+    if (!EX) return `<div class="card"><div class="empty">${icon('alert-circle')}<div>الامتحان مش محمّل. ابدأ من صفحة الامتحانات.</div><button class="btn primary" style="margin-top:12px" onclick="App.go('exams')">الامتحانات</button></div></div>`;
+    const s = Store.subject(EX.subject) || { name: 'امتحان شامل', color: '#ff7a18', icon: 'file-text' };
+    return `
+      <div class="exam-top">
+        <button class="btn ghost sm" onclick="App.quitExam()">${icon('x')} خروج</button>
+        <div><b>${esc(EX.title)}</b> <span class="sm mut">· ${esc(s.name)}</span></div>
+        <div class="timer" id="timer">${icon('clock')}<span class="num" id="tval">--:--</span></div>
+        <div class="grow"></div>
+        <span class="chip">${icon('file-question')} <span id="qcount">${EX.questions.length}</span> سؤال</span>
+      </div>
+      <div class="bar" style="margin-bottom:14px"><i id="pg" style="width:0%"></i></div>
+      <div class="exam-wrap">
+        <div class="card tight">
+          <div class="card-h"><h3 style="font-size:13.5px">${icon('layout-grid')} الأسئلة</h3></div>
+          <div class="qnav" id="qnav">${EX.questions.map((q, i) => `<button data-i="${i}" onclick="App.jump(${i})">${i + 1}</button>`).join('')}</div>
+          <div class="legend-list">
+            <span><i class="sw" style="background:rgba(255,122,24,.5)"></i> تمت الإجابة</span>
+            <span><i class="sw" style="background:var(--orange)"></i> السؤال الحالي</span>
+            <span><i class="sw" style="background:var(--panel3);border:1px solid var(--line)"></i> لم تُجب</span>
+          </div>
+          <button class="btn primary" style="width:100%;margin-top:14px" onclick="App.finish(false)">${icon('check-circle-2')} تسليم الامتحان</button>
+          <div class="xs mut center" style="margin-top:8px">${EX.practice ? 'تدريب — مش هيتسجل في النتائج' : 'النتيجة هتتسجل في حسابك'}</div>
+        </div>
+        <div class="card qbox" id="qbox"></div>
+      </div>`;
+  }
+
+  function paintQ() {
+    if (!EX) return;
+    const q = EX.questions[EX.idx]; if (!q) return;
+    const pick = EX.answers[q.id];
+    $('#qbox').innerHTML = `
+      <div class="row sp"><span class="chip on">سؤال ${EX.idx + 1} من ${EX.questions.length}</span>
+        <button class="iconbtn" onclick="App.bookmark('${q.id}',this)" title="حفظ السؤال">${icon('bookmark')}</button></div>
+      <div class="qtext ${q.ltr ? 'en' : ''}">${esc(q.text)}</div>
+      <div class="opts">
+        ${(q.options || []).map((o, j) => `<div class="opt ${q.ltr ? 'en' : ''} ${pick === j ? 'sel' : ''}" onclick="App.pick(${j})">
+          <span class="l">${q.ltr ? String.fromCharCode(65 + j) : ['أ', 'ب', 'ج', 'د'][j]}</span><span>${esc(o)}</span></div>`).join('')}
+      </div>
+      <div class="row sp" style="margin-top:16px">
+        <button class="btn ghost" ${EX.idx === 0 ? 'disabled' : ''} onclick="App.prev()">${icon('chevron-right')} السابق</button>
+        <button class="btn primary" onclick="App.next()">${EX.idx === EX.questions.length - 1 ? 'تسليم' : 'التالي'} ${icon('chevron-left')}</button>
+      </div>`;
+    $$('#qnav button').forEach((b, i) => {
+      b.classList.toggle('done', EX.answers[EX.questions[i].id] != null);
+      b.classList.toggle('cur', i === EX.idx);
+    });
+    const answered = Object.keys(EX.answers).length;
+    $('#pg').style.width = (answered / EX.questions.length * 100) + '%';
+    paint();
+  }
+
+  function tick() {
+    if (!EX) return;
+    const t = $('#tval'); if (!t) return;
+    const l = Math.max(0, EX.left);
+    t.textContent = String(Math.floor(l / 60)).padStart(2, '0') + ':' + String(l % 60).padStart(2, '0');
+    const box = $('#timer'); if (box) box.classList.toggle('low', l <= 60);
+  }
+  let tickTimer = null;
+  function startTick() {
+    clearInterval(tickTimer);
+    tickTimer = setInterval(() => {
+      if (!EX) { clearInterval(tickTimer); return; }
+      EX.left--; tick();
+      if (EX.left <= 0) { clearInterval(tickTimer); App.finish(true); }
+    }, 1000);
+  }
+
+  function pick(j) { const q = EX.questions[EX.idx]; EX.answers[q.id] = j; paintQ(); }
+  function next() { if (EX.idx < EX.questions.length - 1) { EX.idx++; paintQ(); } else App.finish(false); }
+  function prev() { if (EX.idx > 0) { EX.idx--; paintQ(); } }
+  function jump(i) { EX.idx = i; paintQ(); }
+  function quitExam() { if (confirm('تخرج من الامتحان؟ مش هيتسجل.')) { clearInterval(tickTimer); EX = null; go('exams'); } }
+
+  async function finish(auto) {
+    if (!EX) return;
+    clearInterval(tickTimer);
+    const unanswered = EX.questions.filter(q => EX.answers[q.id] == null).length;
+    if (!auto && unanswered && !confirm(`فيه ${unanswered} سؤال من غير إجابة. تسلّم؟`)) return;
+    const items = EX.questions.map(q => ({ qid: q.id, pick: EX.answers[q.id] == null ? -1 : EX.answers[q.id], ok: EX.answers[q.id] === q.correct, subject: q.subject }));
+    const score = items.filter(i => i.ok).length, total = items.length;
+    const percent = Math.round(score / total * 100);
+    const seconds = Math.max(1, Math.round((Date.now() - EX.t0) / 1000));
+    const subject = EX.subject === 'all' ? (EX.questions[0] ? EX.questions[0].subject : '') : EX.subject;
+    const result = { exam_id: EX.id, subject, title: EX.title, score, total, percent, seconds, answers: items };
+    if (!EX.practice) {
+      try {
+        const saved = await Store.saveResult(result);
+        result.id = saved && saved.id;
+        await Store.recordAnswers(items);
+        const xp = (Store.profile && Store.profile.xp) || 0;
+        await Store.updateProfile({ xp: xp + score * 10 + 20, level: Math.floor((xp + score * 10 + 20) / 500) + 1 });
+        await Store.refreshProfile();
+      } catch (e) { console.error(e); toast('تعذر حفظ النتيجة'); }
+    }
+    LAST = Object.assign({ questions: EX.questions, items }, result);
+    EX = null;
+    go('result/' + (result.id || 'last'));
+  }
+
+  /* ---------- result ---------- */
+  async function viewResult(id) {
+    let r = LAST && (String(LAST.id) === String(id) || id === 'last') ? LAST : null;
+    if (!r) {
+      const all = await Store.myResults();
+      r = all.find(x => String(x.id) === String(id));
+    }
+    if (!r) return `<div class="card"><div class="empty">${icon('alert-circle')}<div>النتيجة غير موجودة</div><button class="btn primary" style="margin-top:12px" onclick="App.go('exams')">الامتحانات</button></div></div>`;
+    const pct = r.percent, good = pct >= 85, mid = pct >= 50;
+    const msg = good ? 'ممتاز!' : mid ? 'كويس، كمّل' : 'محتاج مراجعة';
+    const color = good ? '#22c55e' : mid ? '#f59e0b' : '#ef4444';
+    const wrong = r.total - r.score;
+    const secs = Number(r.seconds || 0);
+    const review = (r.items || []).map(it => {
+      const q = Store.question(it.qid) || (r.questions || []).find(x => x.id === it.qid);
+      if (!q) return '';
+      const ok = it.ok;
+      return `<div class="review-item">
+        <div class="row sp"><span class="tag" style="background:${ok ? 'rgba(34,197,94,.15)' : 'rgba(239,68,68,.15)'};color:${ok ? '#34d399' : '#f87171'}">${ok ? 'صح' : it.pick < 0 ? 'من غير إجابة' : 'غلط'}</span>
+          <span class="xs mut">${esc((Store.subject(q.subject) || {}).short || '')}</span></div>
+        <div class="qtext ${q.ltr ? 'en' : ''}" style="font-size:14.5px;margin:8px 0">${esc(q.text)}</div>
+        ${(q.options || []).map((o, j) => `<div class="opt ${q.ltr ? 'en' : ''} ${j === q.correct ? 'ok' : j === it.pick ? 'bad' : ''}" style="pointer-events:none;margin-bottom:6px">
+          <span class="l">${q.ltr ? String.fromCharCode(65 + j) : ['أ', 'ب', 'ج', 'د'][j]}</span><span>${esc(o)}</span></div>`).join('')}
+        ${q.explanation ? `<div class="notice blue" style="margin-top:8px">${icon('info')}<div><b>الشرح:</b> ${esc(q.explanation)}</div></div>` : ''}
+      </div>`;
+    }).join('');
+
+    return `
+      <div class="card result-hero">
+        <div class="trophy">🏆</div>
+        <h2 style="margin-top:8px">${msg}</h2>
+        <p class="mut sm">${good ? 'لقد حققت نتيجة رائعة' : mid ? 'أداء جيد، راجع الأخطاء وكمّل' : 'راجع الأسئلة الغلط وحاول تاني'}</p>
+        <div class="row" style="justify-content:center;gap:20px;margin-top:16px;flex-wrap:wrap">
+          <div class="ring" style="--p:${pct};--c:${color};--sz:132px"><div>${pct}%<small>نسبة النجاح</small></div></div>
+        </div>
+        <div class="result-grid">
+          <div class="rstat"><b style="color:#34d399">${r.score} / ${r.total}</b><span>إجابات صحيحة</span></div>
+          <div class="rstat"><b style="color:#f87171">${wrong} / ${r.total}</b><span>إجابات خاطئة</span></div>
+          <div class="rstat"><b class="num">${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}</b><span>الوقت المستغرق</span></div>
+        </div>
+        <div class="row" style="justify-content:center;margin-top:18px;gap:10px;flex-wrap:wrap">
+          <button class="btn primary" onclick="App.go('exams')">${icon('rotate-ccw')} العودة للامتحانات</button>
+          <button class="btn ghost" onclick="App.go('analysis')">${icon('trending-up')} تحليل مستواك</button>
+          <button class="btn ghost" onclick="App.go('mistakes')">${icon('target')} مراجعة الأخطاء</button>
+        </div>
+      </div>
+      <div class="phead" style="margin-top:20px"><h2>${icon('list-checks')} مراجعة الإجابات</h2></div>
+      ${review || '<div class="empty">مفيش تفاصيل</div>'}`;
+  }
+
+  /* ---------- analysis ---------- */
+  async function viewAnalysis() {
+    const res = await Store.myResults();
+    const subs = Store.content().subjects;
+    const per = subs.map(s => {
+      const rs = res.filter(r => r.subject === s.slug);
+      return { s, n: rs.length, p: rs.length ? Math.round(rs.reduce((a, r) => a + Number(r.percent || 0), 0) / rs.length) : 0 };
+    });
+    const last = res.slice(0, 10).reverse();
+    const chapters = Store.content().chapters.map(c => {
+      const qs = Store.questionsOfChapter(c.id);
+      const answers = res.flatMap(r => (r.answers || [])).filter(a => qs.some(q => q.id === a.qid));
+      const ok = answers.filter(a => a.ok).length;
+      return { c, total: answers.length, p: answers.length ? Math.round(ok / answers.length * 100) : null };
+    }).filter(x => x.total > 0).sort((a, b) => a.p - b.p).slice(0, 5);
+    return `
+      <div class="phead"><h2>${icon('trending-up')} التحليل والإحصائيات</h2><div class="sub">متابعة أدائك وتطورك على مدار الوقت</div></div>
+      <div class="grid g2" style="margin-bottom:14px">
+        <div class="card"><div class="card-h"><h3>${icon('activity')} تطور مستواك</h3></div>
+          ${res.length ? '<div class="chart-box tall"><canvas id="anChart"></canvas></div>' : `<div class="empty">${icon('line-chart')}<div>مفيش بيانات كافية لعرض التطور</div></div>`}</div>
+        <div class="card"><div class="card-h"><h3>${icon('pie-chart')} متوسط كل مادة</h3></div>
+          <div class="row wrap" style="gap:18px;justify-content:center">
+            ${per.map(x => `<div style="text-align:center">
+              <div class="ring sm" style="--p:${x.p};--c:${x.s.color};margin:0 auto"><div>${x.n ? x.p + '%' : '—'}</div></div>
+              <div class="sm" style="margin-top:6px">${esc(x.s.short)}</div><div class="xs mut"><bdi>${x.n}</bdi> امتحان</div></div>`).join('')}
+          </div>
+          <div class="notice" style="margin-top:14px">${icon('info')}<div>${res.length ? 'المتوسط محسوب من كل امتحاناتك المسجلة.' : 'لسه مفيش بيانات. حل أول امتحان عشان تبدأ التحليل.'}</div></div>
+        </div>
+      </div>
+      <div class="grid g2">
+        <div class="card"><div class="card-h"><h3>${icon('alert-triangle')} أضعف الفصول</h3></div>
+          ${chapters.length ? chapters.map(x => `<div style="margin-bottom:12px">
+            <div class="row sp sm"><span>${esc(x.c.title)}</span><b class="num">${x.p}%</b></div>
+            <div class="bar" style="margin-top:5px"><i style="width:${x.p}%;background:linear-gradient(90deg,#f87171,#ef4444)"></i></div></div>`).join('')
+            : '<div class="empty">لسه مفيش بيانات كافية</div>'}
+        </div>
+        <div class="card"><div class="card-h"><h3>${icon('history')} آخر النتائج</h3><span class="link" onclick="App.go('exams')">امتحان جديد ${icon('arrow-left')}</span></div>
+          ${res.length ? `<table class="tbl"><thead><tr><th>الامتحان</th><th>المادة</th><th>النتيجة</th><th>التاريخ</th></tr></thead><tbody>
+            ${res.slice(0, 8).map(r => `<tr><td>${esc(r.title || (Store.exam(r.exam_id) || {}).title || 'امتحان')}</td>
+              <td>${esc((Store.subject(r.subject) || {}).short || '—')}</td>
+              <td><b style="color:${r.percent >= 70 ? '#34d399' : r.percent >= 50 ? '#fbbf24' : '#f87171'}">${r.percent}%</b></td>
+              <td class="mut">${rel(r.created_at)}</td></tr>`).join('')}
+          </tbody></table>` : '<div class="empty">مفيش نتائج مسجلة</div>'}
+        </div>
+      </div>`;
+  }
+
+  /* ---------- schedule ---------- */
+  function startOfWeek(d) { const x = new Date(d); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() - x.getDay()); return x; } // الأحد
+  async function viewSchedule() {
+    const start = startOfWeek(new Date());
+    const days = Array.from({ length: 7 }, (_, i) => { const d = new Date(start); d.setDate(start.getDate() + i); return d; });
+    const rows = await Store.getPlan(iso(days[0]), iso(days[6]));
+    const byDay = {}; rows.forEach(r => { byDay[r.day] = r.items || []; });
+    const todayKey = iso(new Date());
+    const subs = Store.content().subjects;
+    return `
+      <div class="phead"><h2>${icon('calendar-days')} جدول المذاكرة</h2>
+        <div class="sub">خطتك الأسبوعية وأفضل تنظيم لوقتك</div>
+        <div class="grow"></div>
+        <button class="btn primary sm" onclick="App.openSession('${todayKey}')">${icon('plus')} جلسة جديدة</button></div>
+      <div class="card" style="margin-bottom:14px">
+        <div class="row sp"><div class="row"><span class="chip on">${fmtDate(days[0])} — ${fmtDate(days[6])}</span></div>
+          <span class="sm mut">${Object.values(byDay).flat().length} جلسة هذا الأسبوع</span></div>
+      </div>
+      <div class="week">
+        ${days.map(d => {
+          const k = iso(d), items = byDay[k] || [];
+          return `<div class="day ${k === todayKey ? 'today' : ''}">
+            <h5>${DAYS[d.getDay()]}<b>${d.getDate()}</b></h5>
+            ${items.map(i => `<div class="sess ${cls(i.subject)}" onclick="App.toggleSession('${k}','${i.id}')" title="اضغط للتحديد">
+              <span class="t">${esc(i.time || '')}</span>${esc(i.title)}</div>`).join('')}
+            <button class="btn sm ghost" style="width:100%;font-size:11px;padding:4px" onclick="App.openSession('${k}')">+</button>
+          </div>`;
+        }).join('')}
+      </div>
+      <div class="card" style="margin-top:14px"><div class="card-h"><h3>${icon('lightbulb')} نصيحة</h3></div>
+        <p class="sm mut">خصّص 45 دقيقة للمذاكرة و10 دقائق راحة، وابدأ بأصعب مادة وإنت في أفضل تركيز. اضغط على أي جلسة عشان تحدّدها كـ«تمت».</p></div>`;
+  }
+  const cls = (s) => s === 'arabic' ? 'ar' : s === 'english' ? 'en' : s === 'chemistry' ? 'ch' : 'other';
+
+  /* ---------- mistakes ---------- */
+  async function viewMistakes(param) {
+    const subs = Store.content().subjects;
+    const active = param || 'all';
+    const ms = (await Store.myMistakes()).filter(m => active === 'all' || m.subject === active);
+    return `
+      <div class="phead"><h2>${icon('rotate-ccw')} مراجعة الأخطاء</h2><div class="sub">راجع الأسئلة اللي أخطأت فيها قبل كده</div></div>
+      <div class="tabs" style="margin-bottom:14px">
+        <a class="tab ${active === 'all' ? 'on' : ''}" href="#/mistakes">الكل</a>
+        ${subs.map(s => `<a class="tab ${active === s.slug ? 'on' : ''}" href="#/mistakes/${s.slug}">${esc(s.name)}</a>`).join('')}
+      </div>
+      ${ms.length ? `<div class="card"><div class="card-h"><h3>${icon('list-x')} ${ms.length} سؤال محتاج مراجعة</h3>
+        <button class="btn sm primary" onclick="App.startWeak()">${icon('play')} امتحان نقاط الضعف</button></div>
+        ${ms.map(m => {
+          const q = Store.question(m.question_id); if (!q) return '';
+          const s = Store.subject(q.subject) || {};
+          return `<div class="review-item">
+            <div class="row sp"><span class="chip" style="color:${s.color};border-color:${s.color}55">${esc(s.short || '')}</span>
+              <span class="badge r">${m.wrong_count || 1} خطأ</span></div>
+            <div class="qtext ${q.ltr ? 'en' : ''}" style="font-size:14.5px;margin:8px 0">${esc(q.text)}</div>
+            <div class="opt ok" style="pointer-events:none"><span class="l">${q.ltr ? String.fromCharCode(65 + q.correct) : ['أ', 'ب', 'ج', 'د'][q.correct]}</span><span>${esc(q.options[q.correct])}</span></div>
+            ${q.explanation ? `<div class="notice blue" style="margin-top:8px">${icon('info')}<div>${esc(q.explanation)}</div></div>` : ''}
+            <div class="row" style="margin-top:10px"><button class="btn sm ghost" onclick="App.resolve('${m.id}')">${icon('check')} تمت المراجعة</button></div>
+          </div>`;
+        }).join('')}</div>`
+      : `<div class="card"><div class="empty">${icon('party-popper')}<div>مفيش أخطاء مسجلة — كمّل كده!</div><button class="btn primary" style="margin-top:12px" onclick="App.go('exams')">ابدأ امتحان</button></div></div>`}`;
+  }
+  async function resolveMistake(id) { await Store.resolveMistake(id); toast('تمت المراجعة ✓'); render(); }
+
+  /* ---------- tutor ---------- */
+  function norm(s) { return String(s || '').replace(/[\u064B-\u0652]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/[^\w\u0600-\u06FF ]/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase(); }
+
+  function localAnswer(text) {
+    const t = norm(text);
+    const lib = window.HS3_LIBRARY || {};
+    // 1) سؤال من البنك
+    const qs = Store.content().questions;
+    let best = null, score = 0;
+    qs.forEach(q => {
+      const nq = norm(q.text);
+      let s = 0;
+      const words = nq.split(' ').filter(w => w.length > 3);
+      words.forEach(w => { if (t.includes(w)) s++; });
+      if (nq && t.includes(nq.slice(0, 20))) s += 8;
+      if (s > score) { score = s; best = q; }
+    });
+    if (best && score >= 2) {
+      const s = Store.subject(best.subject) || {};
+      return `الإجابة الصحيحة: **${best.options[best.correct]}**\n\n${best.explanation || 'راجع قاعدة الفصل في المكتبة التعليمية.'}\n\nالمادة: ${s.name || ''} · الفصل: ${(Store.content().chapters.find(c => c.id === best.chapter) || {}).title || ''}`;
+    }
+    // 2) فصل من المكتبة
+    const chs = Store.content().chapters;
+    for (const c of chs) {
+      const nc = norm(c.title);
+      const key = nc.split(' ').filter(w => w.length > 3).slice(0, 3);
+      if (key.length && key.every(w => t.includes(w))) {
+        const L = lib[c.id];
+        if (L) return `**${c.title}**\n\n${L.summary}\n\nالقواعد الأساسية:\n${(L.rules || []).map(r => '• ' + r).join('\n')}`;
+      }
+    }
+    // 3) أسئلة شائعة
+    if (/امتحان|اختبر|تدريب/.test(t)) return 'تقدر تبدأ من صفحة «الامتحانات»: نماذج لكل مادة، وتحدي يومي، وامتحان مخصوص لنقاط ضعفك.';
+    if (/جدول|خطه|تنظيم/.test(t)) return 'افتح «جدول المذاكرة» وأضف جلساتك. أنصح بـ45 دقيقة مذاكرة + 10 راحة، وابدأ بأصعب مادة.';
+    if (/درجاتي|نتيجتي|مستواي|احصائ/.test(t)) return 'كل نتائجك موجودة في «التحليل والإحصائيات»: تطور مستواك، متوسط كل مادة، وأضعف الفصول.';
+    if (/ازاي اذاكر|نصيحه|مذاكره/.test(t)) return 'أفضل طريقة: مذاكرة نشطة (تلخيص بصياغتك) + حل أسئلة بعد كل فصل + مراجعة الأخطاء كل أسبوع. ابدأ بالفصول اللي فيها أعلى نسبة خطأ.';
+    return 'أنا المدرس الذكي في High School 3. اسألني عن أي سؤال في بنك الأسئلة (اكتب جزء منه)، أو عن فصل (مثل «الاتزان الكيميائي»)، أو عن طريقة المذاكرة.';
+  }
+
+  async function askTutor(text) {
+    TUTOR.push({ r: 'me', t: text });
+    paintTutor();
+    const box = $('#chatBody');
+    if (box) box.insertAdjacentHTML('beforeend', `<div class="msg ai" id="typing"><span class="typing"><span></span><span></span><span></span></span></div>`);
+    let answer = '';
+    const endpoint = CFG.AI_ENDPOINT;
+    if (endpoint && Store.isCloud && Store.user) {
+      try {
+        const { data } = await Store.sb.auth.getSession();
+        const token = data && data.session ? data.session.access_token : '';
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+          body: JSON.stringify({ messages: TUTOR.slice(-8).map(m => ({ role: m.r === 'me' ? 'user' : 'assistant', content: m.t })) })
+        });
+        if (!res.ok) throw new Error('AI ' + res.status);
+        const j = await res.json();
+        answer = j.reply || j.content || localAnswer(text);
+      } catch (e) { answer = localAnswer(text) + '\n\n(المدرس الذكي مش متاح دلوقتي، دي إجابة من مكتبة الموقع.)'; }
+    } else {
+      await new Promise(r => setTimeout(r, 420));
+      answer = localAnswer(text);
+    }
+    TUTOR.push({ r: 'ai', t: answer });
+    paintTutor();
+  }
+
+  function paintTutor() {
+    const box = $('#chatBody'); if (!box) return;
+    box.innerHTML = TUTOR.map(m => m.r === 'me'
+      ? `<div class="msg me">${esc(m.t)}</div>`
+      : `<div class="row" style="align-items:flex-start;gap:8px"><div class="bot-ava">${icon('bot')}</div><div class="msg ai">${md(m.t)}</div></div>`).join('');
+    box.scrollTop = box.scrollHeight;
+    paint();
+  }
+  const md = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>');
+
+  function viewTutor() {
+    if (!TUTOR.length) TUTOR = [{ r: 'ai', t: 'أهلًا 👋 أنا المدرس الذكي في High School 3. اسألني عن أي سؤال أو قاعدة في المنهج، أو خليني أساعدك ترتب مذاكرتك.' }];
+    const suggestions = ['اشرح لي الاتزان الكيميائي', 'إمتى أستخدم has been؟', 'ما هو اسم الآلة؟', 'إزاي أذاكر بفاعلية؟'];
+    const aiOn = !!CFG.AI_ENDPOINT;
+    return `
+      <div class="phead"><h2>${icon('bot')} المدرس الذكي</h2><div class="sub">اسأل أي سؤال واحصل على شرح مبسّط</div></div>
+      ${aiOn ? '' : `<div class="notice" style="margin-bottom:12px">${icon('info')}<div><b>الوضع الحالي:</b> شرح من مكتبة الموقع وبنك الأسئلة (بدون إنترنت). الذكاء الاصطناعي الكامل يشتغل بعد ربط Supabase وتشغيل دالة <span class="num">ai-tutor</span> بمفتاح Groq.</div></div>`}
+      <div class="card">
+        <div class="row" style="margin-bottom:12px"><div class="bot-ava">${icon('bot')}</div>
+          <div><b>المدرس الذكي</b><div class="xs mut">${aiOn ? 'متصل بالذكاء الاصطناعي' : 'وضع محلي'}</div></div></div>
+        <div class="chat">
+          <div class="chat-body" id="chatBody"></div>
+          <div class="row wrap" style="gap:6px;margin-top:10px">
+            ${suggestions.map(s => `<button class="chip" onclick="App.ask('${esc(s)}')">${esc(s)}</button>`).join('')}
+          </div>
+          <div class="chat-input">
+            <input id="chatIn" placeholder="اكتب سؤالك..." onkeydown="if(event.key==='Enter')App.ask()">
+            <button class="btn primary" onclick="App.ask()">${icon('send')}</button>
+          </div>
+        </div>
+      </div>`;
+  }
+  function ask(preset) {
+    const inp = $('#chatIn');
+    const text = preset || (inp ? inp.value.trim() : '');
+    if (!text) return;
+    if (inp) inp.value = '';
+    askTutor(text);
+  }
+
+  /* ---------- leaderboard ---------- */
+  async function viewLeaderboard(param) {
+    const period = param || 'all';
+    const rows = await Store.leaderboard(period === 'week' ? 'week' : period === 'month' ? 'month' : 'all');
+    const me = Store.user && String(Store.user.id);
+    return `
+      <div class="phead"><h2>${icon('trophy')} لوحة الترتيب</h2><div class="sub">نافس زملاءك وحقق المركز الأول</div></div>
+      <div class="tabs" style="margin-bottom:14px">
+        <a class="tab ${period === 'all' ? 'on' : ''}" href="#/leaderboard/all">الكل</a>
+        <a class="tab ${period === 'month' ? 'on' : ''}" href="#/leaderboard/month">الشهرية</a>
+        <a class="tab ${period === 'week' ? 'on' : ''}" href="#/leaderboard/week">الأسبوعية</a>
+      </div>
+      <div class="card">
+        ${rows.length ? `<table class="tbl"><thead><tr><th>#</th><th>الطالب</th><th>المتوسط</th><th>الامتحانات</th></tr></thead><tbody>
+          ${rows.map((r, i) => `<tr ${String(r.user_id) === me ? 'style="background:rgba(255,122,24,.06)"' : ''}>
+            <td><span class="rank ${i === 0 ? 'r1' : i === 1 ? 'r2' : i === 2 ? 'r3' : ''}">${i + 1}</span></td>
+            <td><div class="row"><div class="avatar sm">${esc(String(r.name).charAt(0).toUpperCase())}</div><span>${esc(r.name)}${String(r.user_id) === me ? ' <span class="badge">أنت</span>' : ''}</span>${i === 0 ? ' 👑' : ''}</div></td>
+            <td><b style="color:var(--orange)">${r.percent}%</b></td>
+            <td class="mut">${r.exams}</td></tr>`).join('')}
+        </tbody></table>` : `<div class="empty">${icon('users')}<div>لسه مفيش نتائج مسجلة. أول امتحان يظهرك في الترتيب.</div><button class="btn primary" style="margin-top:12px" onclick="App.go('exams')">ابدأ امتحان</button></div>`}
+      </div>`;
+  }
+
+  /* ---------- library ---------- */
+  async function viewLibrary(param) {
+    const subs = Store.content().subjects;
+    const active = param || subs[0] && subs[0].slug;
+    const lib = window.HS3_LIBRARY || {};
+    const chs = Store.chaptersOf(active);
+    return `
+      <div class="phead"><h2>${icon('book-open')} المكتبة التعليمية</h2><div class="sub">ملخصات وقوانين وتعريفات لكل فصل</div></div>
+      <div class="tabs" style="margin-bottom:14px">${subs.map(s => `<a class="tab ${active === s.slug ? 'on' : ''}" href="#/library/${s.slug}">${esc(s.name)}</a>`).join('')}</div>
+      ${chs.map(c => {
+        const L = lib[c.id] || { summary: 'لسه مفيش ملخص للفصل ده.', rules: [] };
+        const n = Store.questionsOfChapter(c.id).length;
+        return `<div class="card" style="margin-bottom:12px">
+          <div class="card-h"><h3>${icon('bookmark')} ${esc(c.title)}</h3><span class="chip">${n} سؤال</span></div>
+          <p class="sm" style="color:var(--txt2)">${esc(L.summary)}</p>
+          ${(L.rules || []).length ? `<div style="margin-top:12px"><b class="sm">القواعد والقوانين:</b>
+            <ul class="sm mut" style="margin:8px 0 0;padding-inline-start:18px;line-height:1.9">${L.rules.map(r => `<li>${esc(r)}</li>`).join('')}</ul></div>` : ''}
+          ${(L.terms || []).length ? `<div class="grid g2" style="margin-top:12px">
+            ${L.terms.map(([t, d]) => `<div style="background:var(--panel3);border:1px solid var(--line);border-radius:10px;padding:10px"><b class="sm">${esc(t)}</b><div class="xs mut">${esc(d)}</div></div>`).join('')}</div>` : ''}
+          <div class="row" style="margin-top:12px"><button class="btn sm primary" onclick="App.startPractice('${c.id}')">${icon('play')} حل أسئلة الفصل</button></div>
+        </div>`;
+      }).join('')}`;
+  }
+
+  /* ---------- settings ---------- */
+  function prefs() { try { return JSON.parse(localStorage.getItem('hs3:prefs') || '{}'); } catch (e) { return {}; } }
+  function setPref(k, v) { const p = prefs(); p[k] = v; localStorage.setItem('hs3:prefs', JSON.stringify(p)); }
+  async function viewSettings() {
+    const p = prefs();
+    return `
+      <div class="phead"><h2>${icon('settings')} الإعدادات</h2><div class="sub">خصص تجربتك حسب راحتك</div></div>
+      <div class="grid g2">
+        <div class="card"><div class="card-h"><h3>${icon('palette')} المظهر</h3></div>
+          <div class="row" style="gap:8px">
+            <button class="tab ${theme() === 'dark' ? 'on' : ''}" onclick="App.setTheme('dark')">${icon('moon')} داكن</button>
+            <button class="tab ${theme() === 'light' ? 'on' : ''}" onclick="App.setTheme('light')">${icon('sun')} فاتح</button>
+            <button class="tab" onclick="App.setTheme('system')">${icon('monitor')} النظام</button>
+          </div>
+          <div class="sm mut" style="margin-top:12px">الوضع الداكن هو الافتراضي، والفاتح مريح للعين في النهار.</div>
+        </div>
+        <div class="card"><div class="card-h"><h3>${icon('bell')} الإشعارات</h3></div>
+          <div class="row sp" style="padding:8px 0"><span class="sm">تذكير بمواعيد المذاكرة</span>
+            <button class="tab ${p.notify !== false ? 'on' : ''}" onclick="App.togglePref('notify')">${p.notify !== false ? 'مفعّل' : 'متوقف'}</button></div>
+          <div class="row sp" style="padding:8px 0"><span class="sm">صوت عند الإجابة</span>
+            <button class="tab ${p.sound ? 'on' : ''}" onclick="App.togglePref('sound')">${p.sound ? 'مفعّل' : 'متوقف'}</button></div>
+          <div class="row sp" style="padding:8px 0"><span class="sm">تحدي يومي</span>
+            <button class="tab ${p.daily !== false ? 'on' : ''}" onclick="App.togglePref('daily')">${p.daily !== false ? 'مفعّل' : 'متوقف'}</button></div>
+        </div>
+        <div class="card"><div class="card-h"><h3>${icon('database')} البيانات</h3></div>
+          <div class="row sp" style="padding:8px 0"><span class="sm">وضع التشغيل</span>
+            <span class="badge ${Store.isCloud ? 'g' : ''}">${Store.isCloud ? 'سحابي (Supabase)' : 'تجريبي محلي'}</span></div>
+          <div class="sm mut" style="margin:8px 0 12px">${Store.isCloud ? 'حسابك ونتائجك محفوظة على السحابة وتظهر على أي جهاز.' : 'البيانات محفوظة على المتصفح فقط. لتفعيل الحسابات الحقيقية لازم ربط Supabase.'}</div>
+          <button class="btn sm ghost" onclick="App.exportData()">${icon('download')} تصدير بياناتي</button>
+        </div>
+        <div class="card"><div class="card-h"><h3>${icon('user')} الحساب</h3></div>
+          <div class="row"><div class="avatar">${esc(String((Store.profile || {}).full_name || 'ط').charAt(0))}</div>
+            <div><b>${esc((Store.profile || {}).full_name || '')}</b><div class="xs mut">${esc((Store.user || {}).email || '')}</div></div></div>
+          <div class="row" style="margin-top:14px;gap:8px;flex-wrap:wrap">
+            <button class="btn sm ghost" onclick="App.go('account')">${icon('user-cog')} صفحة الحساب</button>
+            ${Store.isAdmin() ? `<a class="btn sm ghost" href="/admin.html">${icon('shield')} لوحة الأدمن</a>` : ''}
+            <button class="btn sm danger" onclick="App.signOut()">${icon('log-out')} خروج</button>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  /* ---------- account ---------- */
+  async function viewAccount() {
+    const p = Store.profile || {};
+    const res = await Store.myResults();
+    const bm = await Store.myBookmarks();
+    const avg = res.length ? Math.round(res.reduce((a, r) => a + Number(r.percent || 0), 0) / res.length) : 0;
+    const xp = p.xp || 0, level = Math.max(1, Math.floor(xp / 500) + 1);
+    const toNext = 500 - (xp % 500);
+    const badges = [
+      { t: 'البداية', ic: 'rocket', ok: res.length >= 1, d: 'حل أول امتحان' },
+      { t: 'مجتهد', ic: 'flame', ok: res.length >= 5, d: '5 امتحانات' },
+      { t: 'متفوق', ic: 'star', ok: avg >= 85, d: 'متوسط 85%' },
+      { t: 'مثابر', ic: 'calendar-check', ok: true, d: 'حساب نشط' },
+      { t: 'جامع الأسئلة', ic: 'bookmark', ok: bm.length >= 5, d: '5 أسئلة محفوظة' },
+      { t: 'بطل التحدي', ic: 'trophy', ok: res.some(r => String(r.exam_id).startsWith('daily-')), d: 'تحدي يومي' }
+    ];
+    return `
+      <div class="phead"><h2>${icon('user')} صفحة الحساب</h2></div>
+      <div class="grid g3">
+        <div class="card" style="text-align:center">
+          <div class="avatar lg" style="margin:0 auto 10px">${esc(String(p.full_name || 'ط').charAt(0).toUpperCase())}</div>
+          <h3>${esc(p.full_name || '')}</h3>
+          <div class="sm mut">${esc((Store.user || {}).email || '')}</div>
+          <div class="row" style="justify-content:center;margin-top:10px"><span class="chip on">${icon('crown')} المستوى ${level}</span></div>
+          <div class="bar" style="margin-top:14px"><i style="width:${(xp % 500) / 5}%"></i></div>
+          <div class="xs mut" style="margin-top:6px">${toNext} XP للمستوى ${level + 1}</div>
+          <button class="btn sm ghost" style="margin-top:14px" onclick="App.editName()">${icon('pencil')} تعديل الاسم</button>
+        </div>
+        <div class="card">
+          <div class="card-h"><h3>${icon('bar-chart-3')} إحصائياتي</h3></div>
+          <div class="statline"><span class="ic">${icon('star')}</span>نقاط الخبرة<b class="num">${nf(xp)}</b></div>
+          <div class="statline"><span class="ic">${icon('file-check')}</span>الامتحانات<b>${res.length}</b></div>
+          <div class="statline"><span class="ic">${icon('target')}</span>المتوسط<b>${avg}%</b></div>
+          <div class="statline"><span class="ic">${icon('bookmark')}</span>أسئلة محفوظة<b>${bm.length}</b></div>
+        </div>
+        <div class="card">
+          <div class="card-h"><h3>${icon('award')} الإنجازات</h3></div>
+          <div class="grid g2" style="gap:8px">
+            ${badges.map(b => `<div style="text-align:center;padding:10px;border-radius:12px;border:1px solid var(--line);background:${b.ok ? 'rgba(255,122,24,.08)' : 'var(--panel3)'};opacity:${b.ok ? 1 : .45}">
+              <div style="color:${b.ok ? 'var(--orange)' : 'var(--mut)'}">${icon(b.ic)}</div>
+              <div class="xs b">${b.t}</div><div style="font-size:10px;color:var(--mut)">${b.d}</div></div>`).join('')}
+          </div>
+        </div>
+      </div>
+      <div class="card" style="margin-top:14px"><div class="card-h"><h3>${icon('bookmark')} الأسئلة المحفوظة</h3></div>
+        ${bm.length ? bm.map(b => { const q = Store.question(b.question_id); if (!q) return ''; return `<div class="review-item"><div class="qtext ${q.ltr ? 'en' : ''}" style="font-size:14px">${esc(q.text)}</div>
+          <div class="xs mut" style="margin-top:6px">الإجابة: ${esc(q.options[q.correct])}</div></div>`; }).join('')
+          : `<div class="empty">${icon('bookmark')}<div>مفيش أسئلة محفوظة. اضغط أيقونة الحفظ وإنت بتحل.</div></div>`}
+      </div>`;
+  }
+
+  /* ---------- auth ---------- */
+  function authScreen(mode) {
+    const up = mode === 'register';
+    return `<div class="auth-wrap"><div class="auth-card">
+      <div class="brand"><span class="cap">${icon('graduation-cap')}</span><div>High School 3<small>Complete Study Platform</small></div></div>
+      <h2>${up ? 'إنشاء حساب جديد' : 'تسجيل الدخول'}</h2>
+      <p class="sub">${up ? 'اعمل حسابك في ثواني وابدأ مذاكرتك' : 'ادخل لمتابعة تقدمك ونتائجك'}</p>
+      ${up ? `<label class="field"><span>الاسم</span><input id="auName" placeholder="اسمك"></label>` : ''}
+      <label class="field"><span>الإيميل</span><input id="auEmail" type="email" class="ltr" placeholder="you@example.com" autocomplete="email"></label>
+      <label class="field"><span>كلمة المرور</span><input id="auPass" type="password" placeholder="••••••••" autocomplete="current-password"></label>
+      <div id="auErr" class="sm" style="color:#f87171;margin-bottom:8px"></div>
+      <button class="btn primary" style="width:100%" onclick="App.submitAuth('${up ? 'up' : 'in'}')">${up ? 'إنشاء الحساب' : 'دخول'} ${icon('arrow-left')}</button>
+      <div class="center sm mut" style="margin-top:14px">${up ? 'عندك حساب؟' : 'مفيش حساب؟'} <a class="link" href="#/${up ? 'login' : 'register'}">${up ? 'سجّل دخول' : 'اعمل حساب'}</a></div>
+      <div class="notice" style="margin-top:16px">${icon(Store.isCloud ? 'shield-check' : 'info')}<div>${Store.isCloud ? 'الحسابات على Supabase — آمنة ومتزامنة على كل الأجهزة.' : 'وضع تجريبي: الحسابات محفوظة على المتصفح فقط. لتفعيل الحسابات الحقيقية لازم ربط Supabase.'}</div></div>
+    </div></div>`;
+  }
+
+  async function submitAuth(mode) {
+    const email = ($('#auEmail') || {}).value || '';
+    const pass = ($('#auPass') || {}).value || '';
+    const name = ($('#auName') || {}).value || '';
+    const err = $('#auErr');
+    if (!/^\S+@\S+\.\S+$/.test(email.trim())) return err.textContent = 'اكتب إيميل صحيح';
+    if (pass.length < 6) return err.textContent = 'كلمة المرور 6 حروف على الأقل';
+    if (mode === 'up' && !name.trim()) return err.textContent = 'اكتب اسمك';
+    err.textContent = '';
+    try {
+      if (mode === 'up') await Store.signUp(email, pass, name.trim()); else await Store.signIn(email, pass);
+      await Store.loadContent(true);
+      go('home'); render();
+    } catch (e) { err.textContent = e.message || 'حصل خطأ'; }
+  }
+
+  /* ---------- modals / toast ---------- */
+  function toast(msg) {
+    const d = document.createElement('div'); d.className = 'toast'; d.textContent = msg;
+    document.body.appendChild(d); setTimeout(() => d.remove(), 2600);
+  }
+  function openSession(day) {
+    const subs = Store.content().subjects;
+    const el = document.createElement('div');
+    el.className = 'modal-bg'; el.onclick = (e) => { if (e.target === el) el.remove(); };
+    el.innerHTML = `<div class="modal">
+      <div class="row sp" style="margin-bottom:14px"><h3>جلسة مذاكرة جديدة</h3><button class="iconbtn" onclick="this.closest('.modal-bg').remove()">${icon('x')}</button></div>
+      <label class="field"><span>المادة</span><select id="ssSubj">${subs.map(s => `<option value="${s.slug}">${esc(s.name)}</option>`).join('')}</select></label>
+      <label class="field"><span>العنوان</span><input id="ssTitle" placeholder="مثال: مراجعة الاتزان الكيميائي"></label>
+      <label class="field"><span>الوقت</span><input id="ssTime" type="time" value="18:00"></label>
+      <label class="field"><span>اليوم</span><input id="ssDay" type="date" value="${day}"></label>
+      <button class="btn primary" style="width:100%" onclick="App.saveSession(this)">${icon('check')} حفظ الجلسة</button>
+    </div>`;
+    document.body.appendChild(el); paint();
+  }
+  async function saveSession(btn) {
+    const day = $('#ssDay').value, title = $('#ssTitle').value.trim(), time = $('#ssTime').value, subject = $('#ssSubj').value;
+    if (!title) return toast('اكتب عنوان الجلسة');
+    await Store.addPlanItem(day, { id: Store.uid('s'), title, time, subject, done: false });
+    btn.closest('.modal-bg').remove();
+    toast('تمت إضافة الجلسة ✓');
+    render();
+  }
+  async function toggleSession(day, id) { await Store.togglePlanItem(day, id); render(); }
+  function editName() {
+    const el = document.createElement('div');
+    el.className = 'modal-bg'; el.onclick = (e) => { if (e.target === el) el.remove(); };
+    el.innerHTML = `<div class="modal"><div class="row sp" style="margin-bottom:14px"><h3>تعديل الاسم</h3><button class="iconbtn" onclick="this.closest('.modal-bg').remove()">${icon('x')}</button></div>
+      <label class="field"><span>الاسم</span><input id="nm" value="${esc((Store.profile || {}).full_name || '')}"></label>
+      <button class="btn primary" style="width:100%" onclick="App.saveName(this)">حفظ</button></div>`;
+    document.body.appendChild(el); paint();
+  }
+  async function saveName(btn) {
+    const v = $('#nm').value.trim(); if (!v) return;
+    await Store.updateProfile({ full_name: v });
+    btn.closest('.modal-bg').remove(); toast('تم الحفظ'); render();
+  }
+  function exportData() {
+    const data = { profile: Store.profile, results: Store.myResults ? null : null };
+    Store.myResults().then(r => {
+      const blob = new Blob([JSON.stringify({ profile: Store.profile, results: r }, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'high-school-3-data.json'; a.click();
+    });
+  }
+
+  /* ---------- render ---------- */
+  let currentRoute = 'home';
+  async function render() {
+    const r = route();
+    const view = $('#view');
+    if (!Store.user) {
+      document.body.innerHTML = authScreen(r.name === 'register' ? 'register' : 'login');
+      paint(); return;
+    }
+    if (!Store.content()) await Store.loadContent();
+    if (r.name !== currentRoute) { currentRoute = r.name; }
+    const map = {
+      home: viewHome, bank: viewBank, exams: viewExams, exam: viewExam, result: viewResult,
+      analysis: viewAnalysis, schedule: viewSchedule, mistakes: viewMistakes, tutor: viewTutor,
+      leaderboard: viewLeaderboard, library: viewLibrary, settings: viewSettings, account: viewAccount
+    };
+    const fn = map[r.name] || viewHome;
+    let content = '';
+    try { content = await fn(r.param); } catch (e) { console.error(e); content = `<div class="card"><div class="empty">حصل خطأ في تحميل الصفحة<br><small>${esc(e.message)}</small></div></div>`; }
+    const navKey = r.name === 'exam' ? 'exams' : r.name === 'result' ? 'exams' : r.name;
+    document.body.innerHTML = shell(navKey, content);
+    paint();
+    // charts
+    if (r.name === 'home') {
+      const res = await Store.myResults();
+      const pts = res.slice(0, 7).reverse();
+      lineChart('homeChart', pts.length ? pts.map(x => new Date(x.created_at).getDate() + '/' + (new Date(x.created_at).getMonth() + 1)) : ['—'], pts.length ? pts.map(x => Number(x.percent || 0)) : [0]);
+    }
+    if (r.name === 'analysis') {
+      const res = await Store.myResults();
+      const pts = res.slice(0, 10).reverse();
+      lineChart('anChart', pts.length ? pts.map(x => new Date(x.created_at).getDate() + '/' + (new Date(x.created_at).getMonth() + 1)) : ['—'], pts.length ? pts.map(x => Number(x.percent || 0)) : [0]);
+    }
+    if (r.name === 'exam') { paintQ(); startTick(); tick(); }
+    if (r.name === 'tutor') paintTutor();
+    window.scrollTo(0, 0);
+  }
+
+  /* ---------- boot ---------- */
+  const App = {
+    go, render,
+    toggleNav() { const s = $('#sidebar'); if (s) s.classList.toggle('open'); },
+    closeNav() { const s = $('#sidebar'); if (s) s.classList.remove('open'); },
+    toggleTheme, setTheme,
+    notify() { toast('مفيش إشعارات جديدة — كمّل مذاكرتك 💪'); },
+    startExam, startPractice, startDaily, startWeak,
+    pick, next, prev, jump, finish, quitExam, bookmark: async (qid, el) => {
+      const on = await Store.toggleBookmark(qid); if (el) el.style.color = on ? 'var(--orange)' : '';
+      toast(on ? 'تم حفظ السؤال ★' : 'تم إزالة الحفظ');
+    },
+    resolve: resolveMistake, ask, submitAuth, signOut: async () => { await Store.signOut(); render(); },
+    togglePref(k) { const p = prefs(); setPref(k, p[k] === false ? true : false); render(); },
+    openSession, saveSession, toggleSession, editName, saveName, exportData,
+    onAuthChange() { render(); }
+  };
+  window.App = App;
+
+  async function boot() {
+    if (booted) return;
+    try { document.documentElement.dataset.theme = localStorage.getItem('hs3:theme') || 'dark'; } catch (e) {}
+    await Store.init();
+    if (Store.user) { try { await Store.loadContent(); } catch (e) { console.error(e); } }
+    if (!location.hash) location.hash = '#/home';
+    window.addEventListener('hashchange', () => render());
+    await render();
+    booted = true;
+  }
+  document.addEventListener('DOMContentLoaded', boot);
+  if (document.readyState !== 'loading') boot();
+})();

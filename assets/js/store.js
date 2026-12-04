@@ -1,0 +1,348 @@
+/* ============================================================
+   High School 3 — طبقة البيانات
+   وضعان: cloud (Supabase) و demo (localStorage على الجهاز).
+   نفس الواجهة في الحالتين، فالموقع شغّال قبل وبعد ربط Supabase.
+   ============================================================ */
+window.Store = (function () {
+  const CFG = window.HS3_CONFIG || {};
+  const SEED = window.HS3_DATA || { subjects: [] };
+  const EXPL = window.HS3_EXPL || {};
+  const K = 'hs3:';
+  const isCloud = !!window.HS3_IS_CLOUD;
+  let sb = null;
+  if (isCloud && window.supabase) {
+    try { sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY); } catch (e) { console.error('supabase init', e); }
+  }
+  const cloud = !!sb;
+
+  /* ---------- local storage helpers (demo) ---------- */
+  const L = (k, d) => { try { const v = localStorage.getItem(K + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } };
+  const S = (k, v) => { try { localStorage.setItem(K + k, JSON.stringify(v)); } catch (e) {} };
+  const uid = (p) => (p || 'id') + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+  function seedTables() {
+    if (L('seeded')) return;
+    const subjects = [], chapters = [], questions = [], exams = [];
+    SEED.subjects.forEach((s, si) => {
+      subjects.push({ id: s.slug, slug: s.slug, name: s.name, short: s.short, color: s.color, icon: s.icon, sort: si + 1 });
+      s.chapters.forEach(c => chapters.push({ id: c.id, subject: s.slug, title: c.title, sort: c.sort }));
+      s.exams.forEach(ex => {
+        ex.questions.forEach(q => questions.push({
+          id: q.id, subject: s.slug, chapter: q.chapter, exam_id: ex.id, text: q.text,
+          options: q.options, correct: q.correct, ltr: !!q.ltr, difficulty: 'medium',
+          explanation: EXPL[ex.id + '|' + ex.questions.indexOf(q)] || q.explanation || '', active: true
+        }));
+        exams.push({ id: ex.id, subject: s.slug, title: ex.title, minutes: ex.minutes, type: ex.type || 'model', question_ids: ex.questions.map(q => q.id), published: true });
+      });
+    });
+    S('t:subjects', subjects); S('t:chapters', chapters); S('t:questions', questions); S('t:exams', exams);
+    S('seeded', 1);
+  }
+
+  /* ---------- generic table layer ---------- */
+  const db = {
+    async select(table) {
+      if (cloud) {
+        const { data, error } = await sb.from(table).select('*');
+        if (error) throw error;
+        return data || [];
+      }
+      seedTables();
+      return L('t:' + table, []);
+    },
+    async insert(table, row) {
+      if (cloud) {
+        const { data, error } = await sb.from(table).insert(row).select().single();
+        if (error) throw error;
+        return data;
+      }
+      seedTables();
+      const rows = L('t:' + table, []);
+      const rec = Object.assign({ id: row.id || uid(table), created_at: new Date().toISOString() }, row);
+      rows.push(rec); S('t:' + table, rows);
+      return rec;
+    },
+    async update(table, id, patch) {
+      if (cloud) {
+        const { data, error } = await sb.from(table).update(patch).eq('id', id).select().single();
+        if (error) throw error;
+        return data;
+      }
+      const rows = L('t:' + table, []);
+      const i = rows.findIndex(r => String(r.id) === String(id));
+      if (i < 0) return null;
+      rows[i] = Object.assign({}, rows[i], patch); S('t:' + table, rows);
+      return rows[i];
+    },
+    async remove(table, id) {
+      if (cloud) {
+        const { error } = await sb.from(table).delete().eq('id', id);
+        if (error) throw error;
+        return true;
+      }
+      const rows = L('t:' + table, []).filter(r => String(r.id) !== String(id));
+      S('t:' + table, rows);
+      return true;
+    }
+  };
+
+  /* ---------- state ---------- */
+  const state = { user: null, profile: null, content: null };
+
+  function normalize(row) { return row; }
+
+  /* ---------- auth ---------- */
+  async function init() {
+    if (cloud) {
+      const { data } = await sb.auth.getSession();
+      if (data && data.session) { state.user = data.session.user; await loadProfile(); }
+      sb.auth.onAuthStateChange(async (ev, session) => {
+        state.user = session ? session.user : null;
+        if (state.user) await loadProfile(); else state.profile = null;
+        if (window.App && window.App.onAuthChange) window.App.onAuthChange();
+      });
+    } else {
+      const sess = L('session', null);
+      if (sess) { state.user = sess; await loadProfile(); }
+    }
+    return state;
+  }
+
+  async function loadProfile() {
+    if (!state.user) { state.profile = null; return null; }
+    try {
+      const rows = await db.select('profiles');
+      const found = rows.find(r => String(r.id) === String(state.user.id));
+      if (found) { state.profile = found; return found; }
+      const p = await db.insert('profiles', {
+        id: state.user.id,
+        email: state.user.email,
+        full_name: (state.user.user_metadata && state.user.user_metadata.full_name) || (state.user.name) || String(state.user.email || '').split('@')[0],
+        role: (CFG.ADMIN_EMAILS || []).includes(String(state.user.email || '').toLowerCase()) ? 'admin' : 'student',
+        level: 1, xp: 0
+      });
+      state.profile = p; return p;
+    } catch (e) { console.error('profile', e); return null; }
+  }
+
+  async function signUp(email, pass, name) {
+    email = String(email).trim().toLowerCase();
+    if (cloud) {
+      const { data, error } = await sb.auth.signUp({ email, password: pass, options: { data: { full_name: name } } });
+      if (error) throw new Error(error.message);
+      if (data.session) { state.user = data.user; await loadProfile(); }
+      else throw new Error('تم إنشاء الحساب. افتح إيميلك لتأكيد الحساب ثم سجّل الدخول.');
+      return state.profile;
+    }
+    const users = L('users', {});
+    if (users[email]) throw new Error('الإيميل ده مسجل بالفعل');
+    users[email] = { email, name, pass, at: Date.now() }; S('users', users);
+    state.user = { id: email, email, name };
+    S('session', state.user);
+    await loadProfile();
+    return state.profile;
+  }
+
+  async function signIn(email, pass) {
+    email = String(email).trim().toLowerCase();
+    if (cloud) {
+      const { data, error } = await sb.auth.signInWithPassword({ email, password: pass });
+      if (error) throw new Error(error.message);
+      state.user = data.user; await loadProfile(); return state.profile;
+    }
+    const users = L('users', {});
+    const u = users[email];
+    if (!u || u.pass !== pass) throw new Error('الإيميل أو كلمة المرور غلط');
+    state.user = { id: email, email, name: u.name };
+    S('session', state.user);
+    await loadProfile();
+    return state.profile;
+  }
+
+  async function signOut() {
+    if (cloud) { await sb.auth.signOut(); }
+    else { localStorage.removeItem(K + 'session'); }
+    state.user = null; state.profile = null;
+  }
+
+  /* ---------- content ---------- */
+  async function loadContent(force) {
+    if (state.content && !force) return state.content;
+    const [subjects, chapters, questions, exams] = await Promise.all([
+      db.select('subjects'), db.select('chapters'), db.select('questions'), db.select('exams')
+    ]);
+    state.content = {
+      subjects: subjects.slice().sort((a, b) => (a.sort || 0) - (b.sort || 0)),
+      chapters, questions,
+      exams: exams.filter(e => e.published !== false)
+    };
+    return state.content;
+  }
+
+  const content = () => state.content || { subjects: [], chapters: [], questions: [], exams: [] };
+  const subject = (slug) => content().subjects.find(s => s.slug === slug || s.id === slug);
+  const exam = (id) => content().exams.find(e => String(e.id) === String(id));
+  const question = (id) => content().questions.find(q => String(q.id) === String(id));
+  const questionsOf = (ids) => (ids || []).map(question).filter(Boolean);
+  const chaptersOf = (slug) => content().chapters.filter(c => c.subject === slug).sort((a, b) => (a.sort || 0) - (b.sort || 0));
+  const questionsOfChapter = (cid) => content().questions.filter(q => q.chapter === cid && q.active !== false);
+  const questionsOfSubject = (slug) => content().questions.filter(q => q.subject === slug && q.active !== false);
+
+  /* ---------- results ---------- */
+  async function saveResult(r) {
+    const row = Object.assign({
+      user_id: state.user ? state.user.id : 'guest',
+      created_at: new Date().toISOString()
+    }, r);
+    return db.insert('results', row);
+  }
+  async function myResults() {
+    if (!state.user) return [];
+    const rows = await db.select('results');
+    return rows.filter(r => String(r.user_id) === String(state.user.id)).sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
+  }
+  async function allResults() {
+    const rows = await db.select('results');
+    return rows.sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
+  }
+
+  async function leaderboard(period) {
+    if (cloud) {
+      try {
+        const days = period === 'week' ? 7 : period === 'month' ? 30 : 3650;
+        const { data, error } = await sb.rpc('leaderboard', { period_days: days });
+        if (error) throw error;
+        return (data || []).map(r => ({ user_id: r.user_id, name: r.name, percent: r.percent, exams: r.exams, xp: 0, level: 1 }));
+      } catch (e) { console.error('leaderboard rpc', e); }
+    }
+    const rows = await allResults();
+    const profiles = await db.select('profiles');
+    const since = period === 'week' ? Date.now() - 7 * 864e5 : period === 'month' ? Date.now() - 30 * 864e5 : 0;
+    const map = {};
+    rows.forEach(r => {
+      const t = new Date(r.created_at || 0).getTime();
+      if (t < since) return;
+      const key = String(r.user_id);
+      map[key] = map[key] || { user_id: key, total: 0, sum: 0, exams: 0 };
+      map[key].total++; map[key].sum += Number(r.percent || 0); map[key].exams++;
+    });
+    const out = Object.keys(map).map(k => {
+      const p = profiles.find(x => String(x.id) === k) || {};
+      return {
+        user_id: k,
+        name: p.full_name || (state.user && String(state.user.id) === k ? state.user.name : 'طالب'),
+        percent: Math.round(map[k].sum / Math.max(1, map[k].total)),
+        exams: map[k].exams,
+        xp: p.xp || 0, level: p.level || 1
+      };
+    }).sort((a, b) => b.percent - a.percent || b.exams - a.exams);
+    return out;
+  }
+
+  /* ---------- mistakes ---------- */
+  async function recordAnswers(items) {
+    if (!state.user || !items.length) return;
+    const rows = await db.select('mistakes');
+    const mine = rows.filter(r => String(r.user_id) === String(state.user.id));
+    for (const it of items) {
+      if (it.ok) continue;
+      const found = mine.find(r => String(r.question_id) === String(it.qid));
+      if (found) {
+        await db.update('mistakes', found.id, { wrong_count: (found.wrong_count || 1) + 1, last_wrong_at: new Date().toISOString(), resolved: false });
+      } else {
+        await db.insert('mistakes', { user_id: state.user.id, question_id: it.qid, subject: it.subject, wrong_count: 1, last_wrong_at: new Date().toISOString(), resolved: false });
+      }
+    }
+  }
+  async function myMistakes() {
+    if (!state.user) return [];
+    const rows = await db.select('mistakes');
+    return rows.filter(r => String(r.user_id) === String(state.user.id) && !r.resolved)
+      .sort((a, b) => (b.wrong_count || 0) - (a.wrong_count || 0));
+  }
+  async function resolveMistake(id) { return db.update('mistakes', id, { resolved: true }); }
+
+  /* ---------- bookmarks ---------- */
+  async function myBookmarks() {
+    if (!state.user) return [];
+    const rows = await db.select('bookmarks');
+    return rows.filter(r => String(r.user_id) === String(state.user.id));
+  }
+  async function toggleBookmark(qid) {
+    if (!state.user) return false;
+    const rows = await myBookmarks();
+    const found = rows.find(r => String(r.question_id) === String(qid));
+    if (found) { await db.remove('bookmarks', found.id); return false; }
+    await db.insert('bookmarks', { user_id: state.user.id, question_id: qid, created_at: new Date().toISOString() });
+    return true;
+  }
+
+  /* ---------- study plans ---------- */
+  async function getPlan(from, to) {
+    if (!state.user) return [];
+    const rows = await db.select('study_plans');
+    return rows.filter(r => String(r.user_id) === String(state.user.id) && r.day >= from && r.day <= to);
+  }
+  async function addPlanItem(day, item) {
+    const rows = await getPlan(day, day);
+    if (rows.length) {
+      const r = rows[0];
+      const items = (r.items || []).concat([item]);
+      return db.update('study_plans', r.id, { items });
+    }
+    return db.insert('study_plans', { user_id: state.user.id, day, items: [item] });
+  }
+  async function removePlanItem(day, itemId) {
+    const rows = await getPlan(day, day);
+    if (!rows.length) return;
+    const items = (rows[0].items || []).filter(i => i.id !== itemId);
+    return db.update('study_plans', rows[0].id, { items });
+  }
+  async function togglePlanItem(day, itemId) {
+    const rows = await getPlan(day, day);
+    if (!rows.length) return;
+    const items = (rows[0].items || []).map(i => i.id === itemId ? Object.assign({}, i, { done: !i.done }) : i);
+    return db.update('study_plans', rows[0].id, { items });
+  }
+
+  /* ---------- profile ---------- */
+  async function updateProfile(patch) {
+    if (!state.profile) return null;
+    const p = await db.update('profiles', state.profile.id, patch);
+    state.profile = Object.assign({}, state.profile, patch);
+    return p;
+  }
+  async function refreshProfile() { return loadProfile(); }
+
+  const isAdmin = () => !!(state.profile && state.profile.role === 'admin') ||
+    (!!state.user && (CFG.ADMIN_EMAILS || []).map(e => e.toLowerCase()).includes(String(state.user.email || '').toLowerCase()));
+
+  /* ---------- admin writes ---------- */
+  const addSubject = (row) => db.insert('subjects', row);
+  const updateSubject = (id, patch) => db.update('subjects', id, patch);
+  const removeSubject = (id) => db.remove('subjects', id);
+  const addChapter = (row) => db.insert('chapters', row);
+  const removeChapter = (id) => db.remove('chapters', id);
+  const addQuestion = (row) => db.insert('questions', row);
+  const updateQuestion = (id, patch) => db.update('questions', id, patch);
+  const removeQuestion = (id) => db.remove('questions', id);
+  const addExam = (row) => db.insert('exams', row);
+  const updateExam = (id, patch) => db.update('exams', id, patch);
+  const removeExam = (id) => db.remove('exams', id);
+  const allProfiles = () => db.select('profiles');
+
+  return {
+    mode: cloud ? 'cloud' : 'demo', isCloud: cloud, sb,
+    init, signIn, signUp, signOut,
+    get user() { return state.user; }, get profile() { return state.profile; }, isAdmin,
+    loadContent, content, subject, exam, question, questionsOf, chaptersOf, questionsOfChapter, questionsOfSubject,
+    saveResult, myResults, allResults, leaderboard,
+    recordAnswers, myMistakes, resolveMistake,
+    myBookmarks, toggleBookmark,
+    getPlan, addPlanItem, removePlanItem, togglePlanItem,
+    updateProfile, refreshProfile, loadProfile,
+    addSubject, updateSubject, removeSubject, addChapter, removeChapter,
+    addQuestion, updateQuestion, removeQuestion, addExam, updateExam, removeExam, allProfiles,
+    uid, CFG
+  };
+})();
