@@ -1,4 +1,57 @@
 -- ============================================================
+-- High School 3 — تثبيت كامل (يعيد بناء جداول الموقع من الصفر)
+-- شغّل الملف ده مرة واحدة في Supabase -> SQL Editor
+-- تحذير: بيمسح جداول الموقع القديمة (subjects, questions, exams, profiles ...)
+-- ويعيد بناءها بالشكل الجديد ثم يحمّل بيانات البداية.
+-- كل الجداول القديمة كانت فاضية (0 صفوف) فمفيش أي فقدان.
+-- ============================================================
+begin;
+
+-- 1) إزالة أي نسخة قديمة من الجداول
+drop table if exists public.ai_usage cascade;
+drop table if exists public.mistakes cascade;
+drop table if exists public.results cascade;
+drop table if exists public.study_plans cascade;
+drop table if exists public.bookmarks cascade;
+drop table if exists public.exams cascade;
+drop table if exists public.questions cascade;
+drop table if exists public.chapters cascade;
+drop table if exists public.subjects cascade;
+drop table if exists public.profiles cascade;
+
+-- 2) إزالة أي نسخة قديمة من الدوال (عشان تغيّر نوع الإرجاع ما يوقفش السكربت)
+do $$
+declare r record;
+begin
+  for r in
+    select p.oid::regprocedure as sig
+    from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public'
+      and p.proname in ('leaderboard', 'is_admin', 'handle_new_user', 'guard_profile_role')
+  loop
+    execute 'drop function if exists ' || r.sig || ' cascade';
+  end loop;
+end $$;
+
+-- 2ب) إزالة أي تريجر قديم على جدول المستخدمين بتاع الموقع (مش تريجرات Supabase الداخلية)
+do $$
+declare r record;
+begin
+  for r in
+    select t.tgname
+    from pg_trigger t
+    join pg_proc p on p.oid = t.tgfoid
+    join pg_namespace n on n.oid = p.pronamespace
+    where t.tgrelid = 'auth.users'::regclass
+      and not t.tgisinternal
+      and n.nspname = 'public'
+  loop
+    execute format('drop trigger if exists %I on auth.users', r.tgname);
+  end loop;
+end $$;
+
+-- ============================================================
 -- High School 3 — مخطط قاعدة البيانات على Supabase
 -- شغّل الملف ده في: Supabase Dashboard > SQL Editor > New query
 -- ============================================================
@@ -233,6 +286,23 @@ grant execute on function public.leaderboard(int) to authenticated;
 -- • لو مش عايز تأكيد الإيميل: Authentication > Sign In / Providers > Email > Confirm email = off.
 -- • ملف supabase/seed.sql بيضيف المواد والأبواب و90 سؤال.
 -- • مفتاح anon فقط هو اللي بيتحط في الموقع. مفتاح service_role لا يوضع في الكود أبدًا.
+
+
+-- ============================================================
+-- 3) تعبئة بروفايلات الحسابات الموجودة بالفعل (لو فيه حسابات قديمة)
+-- ============================================================
+insert into public.profiles (id, email, full_name, role)
+select u.id,
+       u.email,
+       coalesce(u.raw_user_meta_data->>'full_name', split_part(u.email, '@', 1)),
+       case when lower(u.email) = lower('alsydymarbsam@gmail.com') then 'admin' else 'student' end
+from auth.users u
+on conflict (id) do nothing;
+
+
+-- ============================================================
+-- 4) بيانات البداية
+-- ============================================================
 -- ============================================================
 -- High School 3 — بيانات البداية (المواد، الأبواب، 90 سؤال، النماذج)
 -- شغّله بعد schema.sql في SQL Editor
@@ -359,3 +429,14 @@ insert into public.exams (id,subject,title,minutes,type,question_ids,published) 
  ('chemistry-m2','chemistry','نموذج 2',15,'model','["chemistry-m2-q1","chemistry-m2-q2","chemistry-m2-q3","chemistry-m2-q4","chemistry-m2-q5","chemistry-m2-q6","chemistry-m2-q7","chemistry-m2-q8","chemistry-m2-q9","chemistry-m2-q10"]'::jsonb,true),
  ('chemistry-m3','chemistry','نموذج 3',15,'model','["chemistry-m3-q1","chemistry-m3-q2","chemistry-m3-q3","chemistry-m3-q4","chemistry-m3-q5","chemistry-m3-q6","chemistry-m3-q7","chemistry-m3-q8","chemistry-m3-q9","chemistry-m3-q10"]'::jsonb,true)
 on conflict (id) do nothing;
+
+
+-- ============================================================
+-- 5) تأكيد النتيجة (لازم تشوف 3 مواد و 9 أبواب و 90 سؤال و 9 نماذج)
+-- ============================================================
+select (select count(*) from public.subjects)  as subjects,
+       (select count(*) from public.chapters)  as chapters,
+       (select count(*) from public.questions) as questions,
+       (select count(*) from public.exams)     as exams;
+
+commit;
