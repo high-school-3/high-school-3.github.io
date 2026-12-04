@@ -313,6 +313,12 @@ window.Store = (function () {
     return p;
   }
   async function refreshProfile() { return loadProfile(); }
+  async function aiUsage() {
+    if (!cloud) return [];
+    const { data, error } = await sb.from('ai_usage').select('*');
+    if (error) return [];
+    return data || [];
+  }
   async function uploadAvatar(blob) {
     if (!state.user) throw new Error('لازم تسجل دخول الأول');
     if (!cloud || !sb) throw new Error('رفع الصور شغال بعد ربط Supabase بس');
@@ -438,7 +444,7 @@ window.Store = (function () {
     recordAnswers, myMistakes, resolveMistake,
     myBookmarks, toggleBookmark,
     getPlan, addPlanItem, removePlanItem, togglePlanItem,
-    updateProfile, refreshProfile, loadProfile, uploadAvatar,
+    updateProfile, refreshProfile, loadProfile, uploadAvatar, aiUsage,
     addSubject, updateSubject, removeSubject, addChapter, removeChapter,
     addQuestion, updateQuestion, removeQuestion, addExam, updateExam, removeExam, allProfiles,
     uid, CFG
