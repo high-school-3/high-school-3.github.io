@@ -1783,7 +1783,6 @@
       <button class="btn primary" style="width:100%" onclick="App.submitAuth('${up ? 'up' : 'in'}')">${up ? 'إنشاء الحساب' : 'دخول'} ${icon('arrow-left')}</button>
       ${up ? '' : `<div class="center sm" style="margin-top:12px"><a class="link" onclick="App.forgotPass()">نسيت كلمة المرور؟</a></div>`}
       <div class="center sm mut" style="margin-top:10px">${up ? 'عندك حساب؟' : 'مفيش حساب؟'} <a class="link" href="#/${up ? 'login' : 'register'}">${up ? 'سجّل دخول' : 'اعمل حساب'}</a></div>
-      <div class="notice" style="margin-top:16px">${icon(Store.isCloud ? 'shield-check' : 'info')}<div>${Store.isCloud ? 'الحسابات على Supabase — آمنة ومتزامنة على كل الأجهزة. بعد التسجيل هيوصلك كود تأكيد على إيميلك.' : 'وضع تجريبي: الحسابات محفوظة على المتصفح فقط. لتفعيل الحسابات الحقيقية لازم ربط Supabase.'}</div></div>
     </div></div>`;
   }
 
