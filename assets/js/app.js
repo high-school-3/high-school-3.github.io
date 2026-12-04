@@ -634,6 +634,7 @@
             </div>
             <div class="chat-imgprev" id="chatImgPrev"></div>
             <div class="chat-input-row">
+              <button class="iconbtn" id="chatEmoji" title="إيموجي">${icon('smile')}</button>
               <button class="iconbtn" id="chatAttach" title="أرفق صورة أو ملف">${icon('paperclip')}</button>
               <input type="file" id="chatImgFile" accept="image/png,image/jpeg,image/webp,image/gif,.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.csv,.zip,.mp3,.wav,.ogg,.m4a,.mp4,.webm,.mov" hidden>
               <textarea id="chatBody" rows="1" maxlength="1000" placeholder="اكتب رسالتك..."></textarea>
@@ -653,6 +654,8 @@
     }
     const af = $('#chatImgFile');
     if (af) af.addEventListener('change', () => App.chatFilePicked(af.files && af.files[0]));
+    const eb = $('#chatEmoji');
+    if (eb) eb.addEventListener('click', (ev) => openEmojiPicker(ev, chatInsertEmoji));
     const ab = $('#chatAttach');
     if (ab) ab.addEventListener('click', () => { const f = $('#chatImgFile'); if (f) f.click(); });
     const sb = $('#chatSend');
@@ -746,6 +749,83 @@
         ${rxRowHtml(m.id)}
       </div>
     </div>`;
+  }
+
+
+  /* ---------- emoji picker (lazy dataset) ---------- */
+  const EMOJI = { loaded: false, loading: null };
+  function loadEmojiData() {
+    if (EMOJI.loaded) return Promise.resolve();
+    if (EMOJI.loading) return EMOJI.loading;
+    EMOJI.loading = new Promise((res, rej) => {
+      const sc = document.createElement('script');
+      sc.src = 'assets/js/emoji-data.js?v=1';
+      sc.onload = () => { EMOJI.loaded = true; res(); };
+      sc.onerror = () => { EMOJI.loading = null; rej(new Error('emoji data failed')); };
+      document.head.appendChild(sc);
+    });
+    return EMOJI.loading;
+  }
+  const EP_CATICONS = ['😀', '🧑', '🐱', '🍔', '🚗', '⚽', '💡', '❤️', '🏳️'];
+  async function openEmojiPicker(ev, onPick) {
+    ev.stopPropagation();
+    ev.preventDefault();
+    document.querySelectorAll('.emoji-picker').forEach(x => x.remove());
+    const d = document.createElement('div');
+    d.className = 'emoji-picker';
+    d.innerHTML = `<div class="ep-search"><input id="epSearch" placeholder="ابحث عن إيموجي..." autocomplete="off"></div>
+      <div class="ep-tabs" id="epTabs"></div>
+      <div class="ep-grid" id="epGrid"><div class="ep-empty">بيحمّل...</div></div>`;
+    document.body.appendChild(d);
+    const anchor = ev.target.closest('button') || ev.target;
+    const r = anchor.getBoundingClientRect();
+    const place = () => {
+      const w = d.offsetWidth, h = d.offsetHeight;
+      const left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8));
+      let top = r.top - h - 8;
+      if (top < 8) top = Math.min(r.bottom + 8, Math.max(8, window.innerHeight - h - 8));
+      d.style.left = left + 'px'; d.style.top = Math.max(8, top) + 'px';
+    };
+    place();
+    try { await loadEmojiData(); } catch (e) { d.remove(); toast('مش قادر نحمّل الإيموجي'); return; }
+    place();
+    const D = window.EMOJI_DATA;
+    const tabs = d.querySelector('#epTabs'), grid = d.querySelector('#epGrid'), inp = d.querySelector('#epSearch');
+    let cat = 0, q = '';
+    tabs.innerHTML = D.cats.map((c, i) => `<button data-c="${i}" title="${esc(c)}" class="${i === 0 ? 'on' : ''}">${EP_CATICONS[i] || '•'}</button>`).join('');
+    const paintGrid = () => {
+      const ql = q.trim().toLowerCase();
+      const list = ql ? D.items.filter(it => it[1].toLowerCase().includes(ql)).slice(0, 120)
+                      : D.items.filter(it => it[2] === cat);
+      grid.innerHTML = list.length ? list.map(it => `<button data-e="${it[0]}">${it[0]}</button>`).join('') : '<div class="ep-empty">مفيش نتايج</div>';
+      grid.scrollTop = 0;
+    };
+    tabs.addEventListener('click', (e2) => {
+      const b = e2.target.closest('button[data-c]'); if (!b) return;
+      cat = +b.dataset.c; q = ''; inp.value = '';
+      tabs.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+      paintGrid();
+    });
+    inp.addEventListener('input', () => { q = inp.value; paintGrid(); });
+    grid.addEventListener('click', (e2) => {
+      const b = e2.target.closest('button[data-e]'); if (!b) return;
+      cleanup(); onPick(b.dataset.e);
+    });
+    const onDoc = (e2) => { if (!d.contains(e2.target)) cleanup(); };
+    function cleanup() { document.removeEventListener('click', onDoc); d.remove(); }
+    setTimeout(() => document.addEventListener('click', onDoc), 10);
+    paintGrid();
+    inp.focus();
+  }
+  function chatInsertEmoji(e) {
+    const ta = $('#chatBody'); if (!ta) return;
+    const st = ta.selectionStart == null ? ta.value.length : ta.selectionStart;
+    const en = ta.selectionEnd == null ? st : ta.selectionEnd;
+    ta.value = ta.value.slice(0, st) + e + ta.value.slice(en);
+    const pos = st + e.length;
+    ta.setSelectionRange(pos, pos);
+    ta.focus();
+    ta.dispatchEvent(new Event('input', { bubbles: true }));
   }
 
   function chatListHtml() {
@@ -2266,17 +2346,7 @@
       catch (e) { await chatRxLoad(); paintChat(false); toast(chatErr(e)); }
     },
     chatRxPicker(ev, id) {
-      ev.stopPropagation();
-      const old2 = document.querySelector('.chat-rxpicker'); if (old2) old2.remove();
-      const d = document.createElement('div');
-      d.className = 'chat-rxpicker';
-      d.innerHTML = RX_QUICK.concat(RX_MORE).map(e => `<button data-e="${e}">${e}</button>`).join('');
-      document.body.appendChild(d);
-      const r = ev.target.closest('button').getBoundingClientRect();
-      d.style.left = Math.max(8, Math.min(r.left, window.innerWidth - d.offsetWidth - 8)) + 'px';
-      d.style.top = Math.max(8, r.top - d.offsetHeight - 8) + 'px';
-      d.querySelectorAll('button').forEach(b => b.addEventListener('click', () => { d.remove(); App.chatReact(id, b.dataset.e); }));
-      setTimeout(() => document.addEventListener('click', () => d.remove(), { once: true }), 10);
+      openEmojiPicker(ev, (e) => App.chatReact(id, e));
     },
     chatMenuAction(a, id) {
       const m = CHAT.msgs.find(x => String(x.id) === String(id)); if (!m) return;
