@@ -602,3 +602,15 @@ body.chat-focus .chat-card{height:100dvh;min-height:0;flex:1;border-radius:0;bor
 .emoji-picker .ep-grid button:hover{background:var(--panel2)}
 .emoji-picker .ep-empty{grid-column:1/-1;text-align:center;color:var(--mut);font-size:12.5px;padding:22px 0}
 @media (max-width:768px){.emoji-picker{inset-inline:8px;width:auto;max-width:none}}
+
+/* ---------- boot fallback ---------- */
+#bootFallback{position:fixed;inset:0;display:grid;place-items:center;background:#08080c;z-index:999}
+.boot-spin{width:44px;height:44px;border-radius:50%;border:3px solid var(--line2);border-top-color:var(--orange);animation:bootspin .9s linear infinite;margin:0 auto}
+@keyframes bootspin{to{transform:rotate(360deg)}}
+#bootFallback .boot-msg{margin-top:16px;font-size:14px;color:var(--mut)}
+#bootFallback .boot-msg .btn{margin-inline-start:8px}
+
+/* ---------- anti-copy (non-admins; chat + inputs stay usable) ---------- */
+body.no-copy .main,body.no-copy .modal,body.no-copy .auth-wrap,body.no-copy .topbar,body.no-copy .sidebar{-webkit-user-select:none;user-select:none}
+body.no-copy :where(input,textarea,[contenteditable="true"]),body.no-copy .chat-msg{-webkit-user-select:text;user-select:text}
+body.no-copy img{-webkit-user-drag:none}
