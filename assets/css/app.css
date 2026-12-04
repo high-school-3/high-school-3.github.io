@@ -68,7 +68,7 @@ p{margin:0}
   display:grid;place-items:center;cursor:pointer;transition:var(--tr);position:relative}
 .iconbtn:hover{color:var(--orange);border-color:color-mix(in srgb,var(--orange) 45%,transparent)}
 .iconbtn .dot{position:absolute;top:-3px;inset-inline-end:-3px;min-width:17px;height:17px;border-radius:9px;background:var(--red);color:#fff;font-size:10px;display:grid;place-items:center;padding:0 4px;font-weight:700}
-.avatar{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-weight:800;color:#fff;
+.avatar{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-weight:800;color:#fff;overflow:hidden;
   background:linear-gradient(145deg,#ff9d2e,#ff5c00);border:2px solid color-mix(in srgb,var(--orange) 40%,transparent);cursor:pointer;font-size:15px}
 .avatar.lg{width:74px;height:74px;font-size:26px}
 .avatar.sm{width:30px;height:30px;font-size:12px}
