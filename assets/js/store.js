@@ -112,17 +112,40 @@ window.Store = (function () {
     if (!state.user) { state.profile = null; return null; }
     try {
       const rows = await db.select('profiles');
-      const found = rows.find(r => String(r.id) === String(state.user.id));
-      if (found) { state.profile = found; return found; }
-      const p = await db.insert('profiles', {
-        id: state.user.id,
-        email: state.user.email,
-        full_name: (state.user.user_metadata && state.user.user_metadata.full_name) || (state.user.name) || String(state.user.email || '').split('@')[0],
-        role: (CFG.ADMIN_EMAILS || []).includes(String(state.user.email || '').toLowerCase()) ? 'admin' : 'student',
-        level: 1, xp: 0
-      });
-      state.profile = p; return p;
+      let found = rows.find(r => String(r.id) === String(state.user.id));
+      if (!found) {
+        found = await db.insert('profiles', {
+          id: state.user.id,
+          full_name: (state.user.user_metadata && state.user.user_metadata.full_name) || (state.user.name) || String(state.user.email || '').split('@')[0],
+          role: (CFG.ADMIN_EMAILS || []).includes(String(state.user.email || '').toLowerCase()) ? 'admin' : 'student',
+          level: 1, xp: 0
+        });
+        try { await db.insert('profile_private', { user_id: state.user.id, email: state.user.email }); } catch (e) {}
+      }
+      const c = await myContacts();
+      state.profile = Object.assign({}, found, { email: c.email || state.user.email || '', phone: c.phone || '' });
+      return state.profile;
     } catch (e) { console.error('profile', e); return null; }
+  }
+
+  // contacts live in the private table; RLS returns the caller's row, or every row for staff
+  async function myContacts() {
+    if (!cloud || !state.user) return {};
+    try {
+      const { data, error } = await sb.from('profile_private').select('user_id,email,phone').eq('user_id', state.user.id);
+      if (error) throw error;
+      return (data && data[0]) || {};
+    } catch (e) { return {}; }
+  }
+  async function allContacts() {
+    if (!cloud) return {};
+    try {
+      const { data, error } = await sb.from('profile_private').select('user_id,email,phone');
+      if (error) throw error;
+      const map = {};
+      (data || []).forEach(r => { map[String(r.user_id)] = r; });
+      return map;
+    } catch (e) { return {}; }
   }
 
   async function signUp(email, pass, name) {
@@ -308,9 +331,28 @@ window.Store = (function () {
   /* ---------- profile ---------- */
   async function updateProfile(patch) {
     if (!state.profile) return null;
-    const p = await db.update('profiles', state.profile.id, patch);
+    const body = Object.assign({}, patch);
+    const phone = Object.prototype.hasOwnProperty.call(body, 'phone') ? body.phone : undefined;
+    delete body.phone;
+    let p = state.profile;
+    if (Object.keys(body).length) p = await db.update('profiles', state.profile.id, body);
+    if (phone !== undefined && cloud) {
+      const row = { user_id: state.profile.id, phone: phone || null, updated_at: new Date().toISOString() };
+      const { error } = await sb.from('profile_private').upsert(row, { onConflict: 'user_id' });
+      if (error) throw error;
+    }
     state.profile = Object.assign({}, state.profile, patch);
     return p;
+  }
+
+  // public, non-sensitive profile fields for anyone signed in
+  async function publicProfiles() {
+    if (!cloud) return db.select('profiles');
+    try {
+      const { data, error } = await sb.from('public_profiles').select('id,full_name,avatar_url,bio,level,xp');
+      if (error) throw error;
+      return data || [];
+    } catch (e) { return []; }
   }
   async function refreshProfile() { return loadProfile(); }
   async function aiUsage() {
@@ -347,7 +389,14 @@ window.Store = (function () {
   const addExam = (row) => db.insert('exams', row);
   const updateExam = (id, patch) => db.update('exams', id, patch);
   const removeExam = (id) => db.remove('exams', id);
-  const allProfiles = () => db.select('profiles');
+  async function allProfiles() {
+    const rows = await db.select('profiles');
+    const contacts = await allContacts();
+    return rows.map(r => Object.assign({}, r, {
+      email: (contacts[String(r.id)] || {}).email || '',
+      phone: (contacts[String(r.id)] || {}).phone || ''
+    }));
+  }
 
 
   /* ---------- إدارة متقدمة ---------- */
@@ -414,7 +463,18 @@ window.Store = (function () {
     try { return (await db.select('question_reports')).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))); } catch (e) { return []; }
   }
   async function updateReport(id, status) { return db.update('question_reports', id, { status: status }); }
-  async function updateStudent(id, patch) { return db.update('profiles', id, patch); }
+  async function updateStudent(id, patch) {
+    const body = Object.assign({}, patch);
+    const phone = Object.prototype.hasOwnProperty.call(body, 'phone') ? body.phone : undefined;
+    delete body.phone;
+    let r = null;
+    if (Object.keys(body).length) r = await db.update('profiles', id, body);
+    if (phone !== undefined && cloud) {
+      const { error } = await sb.from('profile_private').upsert({ user_id: id, phone: phone || null, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
+      if (error) throw error;
+    }
+    return r;
+  }
   async function examAttempts(examId) {
     try {
       const rows = await myResults();
@@ -444,7 +504,7 @@ window.Store = (function () {
     recordAnswers, myMistakes, resolveMistake,
     myBookmarks, toggleBookmark,
     getPlan, addPlanItem, removePlanItem, togglePlanItem,
-    updateProfile, refreshProfile, loadProfile, uploadAvatar, aiUsage,
+    updateProfile, refreshProfile, loadProfile, uploadAvatar, aiUsage, publicProfiles, myContacts, allContacts,
     addSubject, updateSubject, removeSubject, addChapter, removeChapter,
     addQuestion, updateQuestion, removeQuestion, addExam, updateExam, removeExam, allProfiles,
     uid, CFG
