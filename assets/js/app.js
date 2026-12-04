@@ -552,6 +552,7 @@
       <p class="sm mut" style="margin-bottom:16px;line-height:1.8">التسليم بيتاح بعد نصف وقت الامتحان على الأقل. متبقي حوالي <b class="num" style="color:var(--txt)">${wait}</b> دقيقة. راجع إجاباتك لحد ما الوقت يعدّي.</p>
       <button class="btn primary" style="width:100%" onclick="this.closest('.modal-bg').remove()">فهمت، هكمّل الحل</button></div>`;
     document.body.appendChild(el);
+    paint();
   }
 
   async function finish(auto) {
