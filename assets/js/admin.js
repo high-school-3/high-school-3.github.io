@@ -88,6 +88,7 @@
     ['grades', 'الدرجات', 'file-text'],
     ['staff', 'فريق الإدارة', 'shield-check'],
     ['tutor', 'المدرس الذكي', 'sparkles'],
+    ['bkai', 'ذكاء أنهي المتراكم', 'key-round'],
     ['reports', 'البلاغات', 'flag'],
     ['audit', 'سجل العمليات', 'history'],
     ['settings', 'الإعدادات', 'settings']
@@ -95,7 +96,7 @@
   const GROUPS = [
     ['الرئيسية', ['overview']],
     ['إدارة الطلاب', ['students', 'grades', 'staff']],
-    ['المحتوى', ['subjects', 'questions', 'exams', 'tutor']],
+    ['المحتوى', ['subjects', 'questions', 'exams', 'tutor', 'bkai']],
     ['المتابعة', ['reports', 'audit']],
     ['النظام', ['settings']]
   ];
@@ -451,6 +452,24 @@
       </tbody></table></div>`;
   }
 
+  async function vBkai() {
+    let st = { set: false };
+    try { st = await Store.rpc('admin_secret_status', { p_name: 'groq_backlog' }); } catch (e) { return `<div class="card"><div class="empty">${esc(e.message)}</div></div>`; }
+    return `<div class="phead"><h2>${icon('key-round')} ذكاء قسم أنهي المتراكم</h2><div class="sub">مفتاح Groq بيتخزن في مكان السيرفر بس يقدر يقراه. مش بيرجع للصفحة تاني، وعمره ما بيظهر لأي طالب.</div></div>
+      <div class="card" style="max-width:560px">
+        <div class="row sp" style="margin-bottom:12px"><b>حالة المفتاح</b>
+          ${st.set ? `<span class="badge g">مسجّل · ينتهي بـ ••••${esc(st.last4 || '')}</span>` : `<span class="badge">غير مضاف</span>`}</div>
+        ${st.set && st.updated_at ? `<div class="xs mut" style="margin-bottom:12px">آخر تحديث: ${new Date(st.updated_at).toLocaleString('ar-EG')}</div>` : ''}
+        <label class="field"><span>${st.set ? 'مفتاح جديد (يستبدل القديم)' : 'مفتاح Groq API'}</span>
+          <input id="bkKey" type="password" class="ltr" autocomplete="off" spellcheck="false" placeholder="gsk_..."></label>
+        <div class="row" style="gap:8px;margin-top:12px">
+          <button class="btn" onclick="A.saveBkKey()">${icon('save')} حفظ المفتاح</button>
+          ${st.set ? `<button class="btn ghost danger" onclick="A.clearBkKey()">${icon('trash-2')} حذف المفتاح</button>` : ''}
+        </div>
+        <div class="xs mut" style="margin-top:12px">الطالب بيستخدم الذكاء الاصطناعي في القسم ده بحد أقصى 12 طلب يوميًا.</div>
+      </div>`;
+  }
+
   async function vTutor() {
     const [usage, profs] = await Promise.all([Store.aiUsage(), Store.allProfiles()]);
     const today = new Date().toISOString().slice(0, 10);
@@ -545,6 +564,16 @@
   /* ---------- actions ---------- */
   const A = {
     tab(t) { TAB = t; render(); },
+    async saveBkKey() {
+      const el = document.getElementById('bkKey'); const v = el ? el.value.trim() : '';
+      if (v.length < 20) return toast('اكتب المفتاح كامل');
+      try { await Store.rpc('admin_set_secret', { p_name: 'groq_backlog', p_value: v }); if (el) el.value = ''; toast('تم حفظ المفتاح'); render(); }
+      catch (e) { toast('تعذر الحفظ: ' + (e.message || '')); }
+    },
+    async clearBkKey() {
+      if (!confirm('تحذف المفتاح؟ القسم هيشتغل بنصايح جاهزة لحد ما تضيف مفتاح جديد.')) return;
+      try { await Store.rpc('admin_clear_secret', { p_name: 'groq_backlog' }); toast('تم الحذف'); render(); } catch (e) { toast('تعذر الحذف'); }
+    },
     filter(k, v) {
       if (k === 'clear') QFILTER = { subject: '', chapter: '', q: '' };
       else QFILTER[k] = v;
@@ -826,7 +855,7 @@
     if (!Store.user) { document.body.innerHTML = loginView(); paint(); return; }
     if (!Store.isAdmin()) { document.body.innerHTML = deniedView(); paint(); return; }
     if (!Store.content()) await Store.loadContent();
-    const views = { overview: vOverview, subjects: vSubjects, questions: vQuestions, exams: vExams, students: vStudents, grades: vGrades, staff: vStaff, tutor: vTutor, reports: vReports, audit: vAudit, settings: vSettings };
+    const views = { overview: vOverview, subjects: vSubjects, questions: vQuestions, exams: vExams, students: vStudents, grades: vGrades, staff: vStaff, tutor: vTutor, bkai: vBkai, reports: vReports, audit: vAudit, settings: vSettings };
     let content = '';
     try { content = await (views[TAB] || vOverview)(); } catch (e) { content = `<div class="card"><div class="empty">خطأ: ${esc(e.message)}</div></div>`; }
     if (my !== renderSeq) return;                 // a newer tab click took over

@@ -344,6 +344,9 @@ window.Store = (function () {
     }, r);
     return db.insert('results', row);
   }
+  async function rpc(n, a) { const { data, error } = await sb.rpc(n, a || {}); if (error) throw error; return data; }
+  async function fn(n, b) { const { data, error } = await sb.functions.invoke(n, { body: b }); if (error) { let m = error.message; try { const j = await error.context.json(); m = j.error || m; } catch (e) {} throw new Error(m); } return data; }
+  function tbl(t) { return sb.from(t); }
   function touchLogin() {
     try {
       if (!cloud || !state.user) return;
@@ -1093,7 +1096,7 @@ window.Store = (function () {
     blockUser, unblockUser, myBlocks, mfaEnrollTOTP, mfaVerifyTOTP, mfaUnenroll, mfaFactors,
     get user() { return state.user; }, get profile() { return state.profile; }, isAdmin,
     loadContent, content, subject, exam, question, questionsOf, chaptersOf, questionsOfChapter, questionsOfSubject,
-    saveResult, submitExam, allIps, touchLogin, myResults, allResults, leaderboard,
+    saveResult, submitExam, allIps, touchLogin, rpc, fn, tbl, myResults, allResults, leaderboard,
     recordAnswers, myMistakes, resolveMistake,
     myBookmarks, toggleBookmark,
     getPlan, addPlanItem, removePlanItem, togglePlanItem,
