@@ -589,3 +589,16 @@ body.chat-focus .chat-card{height:100dvh;min-height:0;flex:1;border-radius:0;bor
 .opt .radio{width:19px;height:19px;border-radius:50%;border:2px solid var(--line2);flex-shrink:0;transition:all .15s}
 .opt.sel .radio{border-color:var(--orange);background:radial-gradient(circle,var(--orange) 0 42%,transparent 52%)}
 @media (max-width:768px){.exam-actions .btn{min-width:calc(50% - 6px);font-size:13px}}
+
+/* ---------- emoji picker ---------- */
+.emoji-picker{position:fixed;z-index:320;background:var(--panel);border:1px solid var(--line2);border-radius:16px;box-shadow:0 22px 60px -12px rgba(0,0,0,.75);width:348px;max-width:calc(100vw - 16px);display:flex;flex-direction:column;overflow:hidden}
+.emoji-picker .ep-search{padding:10px;border-bottom:1px solid var(--line)}
+.emoji-picker .ep-search input{width:100%}
+.emoji-picker .ep-tabs{display:flex;gap:2px;padding:8px 10px;border-bottom:1px solid var(--line);overflow-x:auto}
+.emoji-picker .ep-tabs button{background:none;border:0;font-size:17px;padding:5px 7px;border-radius:8px;cursor:pointer;opacity:.55;transition:var(--tr);flex:none}
+.emoji-picker .ep-tabs button.on{opacity:1;background:var(--panel2)}
+.emoji-picker .ep-grid{height:272px;overflow-y:auto;padding:8px;display:grid;grid-template-columns:repeat(8,1fr);gap:2px;align-content:start}
+.emoji-picker .ep-grid button{background:none;border:0;font-size:20px;padding:4px;border-radius:8px;cursor:pointer;line-height:1.3}
+.emoji-picker .ep-grid button:hover{background:var(--panel2)}
+.emoji-picker .ep-empty{grid-column:1/-1;text-align:center;color:var(--mut);font-size:12.5px;padding:22px 0}
+@media (max-width:768px){.emoji-picker{inset-inline:8px;width:auto;max-width:none}}
