@@ -713,7 +713,7 @@
     return d.toLocaleDateString('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' });
   }
 
-  const RX_QUICK = ['👍', '❤️', '😂', '😮', '🙏'];
+  const RX_QUICK = ['👍', '❤️', '😂', '😮', '😢', '🔥', '🎉', '👏', '🙏', '💯', '🤔', '👀'];
   const RX_MORE = ['👏', '🔥', '🎉', '😢', '🤔', '💯', '✨', '👀', '🤣', '😍', '🥳', '👎', '🤝', '💪', '🙂', '⚡'];
   function rxRowHtml(mid) {
     const rx = CHAT.rx[String(mid)] || {};
@@ -1310,7 +1310,7 @@
         ${rows.length ? `<table class="tbl"><thead><tr><th>#</th><th>الطالب</th><th>المتوسط</th><th>الامتحانات</th></tr></thead><tbody>
           ${rows.map((r, i) => `<tr ${String(r.user_id) === me ? 'style="background:rgba(255,122,24,.06)"' : ''}>
             <td><span class="rank ${i === 0 ? 'r1' : i === 1 ? 'r2' : i === 2 ? 'r3' : ''}">${i + 1}</span></td>
-            <td><div class="row" style="cursor:pointer" onclick="App.openProfile('${r.user_id}')"><div class="avatar sm">${esc(String(r.name).charAt(0).toUpperCase())}</div><span>${esc(r.name)}${String(r.user_id) === me ? ' <span class="badge">أنت</span>' : ''}</span>${i === 0 ? ' 👑' : ''}</div></td>
+            <td><div class="row" style="cursor:pointer" onclick="App.openProfile('${r.user_id}')"><div class="avatar sm">${avatarImg(null, r.user_id)}</div><span>${esc(r.name)}${String(r.user_id) === me ? ' <span class="badge">أنت</span>' : ''}</span>${i === 0 ? ' 👑' : ''}</div></td>
             <td><b style="color:var(--orange)">${r.percent}%</b></td>
             <td class="mut">${r.exams}</td></tr>`).join('')}
         </tbody></table>` : `<div class="empty">${icon('users')}<div>لسه مفيش نتائج مسجلة. أول امتحان يظهرك في الترتيب.</div><button class="btn primary" style="margin-top:12px" onclick="App.go('exams')">ابدأ امتحان</button></div>`}
@@ -1372,7 +1372,7 @@
           <button class="btn sm ghost" onclick="App.exportData()">${icon('download')} تصدير بياناتي</button>
         </div>
         <div class="card"><div class="card-h"><h3>${icon('user')} الحساب</h3></div>
-          <div class="row"><div class="avatar">${esc(String((Store.profile || {}).full_name || 'ط').charAt(0))}</div>
+          <div class="row"><div class="avatar">${avatarImg((Store.profile || {}).avatar_url, Store.user && Store.user.id)}</div>
             <div><b>${esc((Store.profile || {}).full_name || '')}</b><div class="xs mut">${esc((Store.user || {}).email || '')}</div></div></div>
           <div class="row" style="margin-top:14px;gap:8px;flex-wrap:wrap">
             <button class="btn sm ghost" onclick="App.go('account')">${icon('user-cog')} صفحة الحساب</button>
