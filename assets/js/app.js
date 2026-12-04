@@ -2126,6 +2126,7 @@
     }
     if (!Store.user) {
       document.body.innerHTML = authScreen(r.name === 'register' ? 'register' : 'login');
+      document.body.classList.toggle('no-copy', true);
       paint(); return;
     }
     try { if (!Store.content()) await Store.loadContent(); }
@@ -2492,6 +2493,7 @@
     showBootFallback(false);
     const watchdog = setTimeout(() => showBootFallback(true), 12000);
     wireAntiCopy();
+    document.body.classList.toggle('no-copy', !(Store.isAdmin && Store.isAdmin()));
     window.addEventListener('hashchange', () => { render().catch((e) => { console.error(e); showFatal(e); }); });
     window.addEventListener('error', (e) => console.error('app error', e && e.message));
     window.addEventListener('unhandledrejection', (e) => console.error('app rejection', e && e.reason));
