@@ -103,7 +103,40 @@ window.Store = (function () {
   function normalize(row) { return row; }
 
   /* ---------- auth ---------- */
-  async function init() {
+  let initPromise = null;
+  function init() {
+    if (initPromise) return initPromise;         // idempotent: no double listeners / double work
+    initPromise = doInit().catch(e => { initPromise = null; throw e; });
+    return initPromise;
+  }
+  function readStoredSession() {
+    try {
+      const scan = (st) => {
+        for (let i = 0; i < st.length; i++) {
+          const k = st.key(i) || '';
+          if (/-auth-token$/.test(k)) {
+            try { const v = JSON.parse(st.getItem(k) || 'null'); if (v && (v.access_token || (v.user && v.user.id))) return v; } catch (e) {}
+          }
+        }
+        return null;
+      };
+      return scan(localStorage) || scan(sessionStorage);
+    } catch (e) { return null; }
+  }
+  function hasStoredSession() { return !!readStoredSession(); }
+  // دخول مؤقت من الجلسة المحفوظة من غير شبكة — الواجهة تفتح والبيانات تلحق لما الاتصال يرجع
+  function hydrateFromStoredSession() {
+    const v = readStoredSession();
+    if (!v || !v.user || !v.user.id) return false;
+    state.user = v.user;
+    if (!state.profile) state.profile = {
+      id: v.user.id,
+      full_name: (v.user.user_metadata && v.user.user_metadata.full_name) || String(v.user.email || '').split('@')[0],
+      role: 'student', level: 1, xp: 0, _provisional: true
+    };
+    return true;
+  }
+  async function doInit() {
     if (cloud) {
       const { data } = await sb.auth.getSession();
       if (data && data.session) {
@@ -972,7 +1005,7 @@ window.Store = (function () {
     chatChannels, chatCreateChannel, chatRenameChannel, chatDeleteChannel, chatLatestByChannel, chatMyReads, chatMarkRead,
     chatReactionsFor, chatToggleReaction,
     myAttempts, saveAttempt, deleteAttempt,
-    init, signIn, signUp, signOut, signUpFull, setRemember, rememberedPref, usernameCheck, applyPendingProfile,
+    init, hasStoredSession, hydrateFromStoredSession, signIn, signUp, signOut, signUpFull, setRemember, rememberedPref, usernameCheck, applyPendingProfile,
     deviceKey, deviceRegister, devicesList, deviceRevoke, deviceTrust, signOutOthers,
     secLog, secLogList, loginGuard, loginFailed, loginReset, recoveryGenerate,
     profileUpdate, privacyUpdate, profileByUsername, passwordChange, emailChange, passwordResetRequest, passwordResetFinish,
