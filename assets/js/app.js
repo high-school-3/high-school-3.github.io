@@ -2220,7 +2220,7 @@
       chatWire();
       (async () => { await chatLoadChannels(); await chatLoad(true); chatSubscribe(); })();
       clearInterval(CHAT.timer);
-      CHAT.timer = setInterval(() => { if (route().name === 'chat') chatPoll(); }, 20000);
+      CHAT.timer = setInterval(() => { if (route().name === 'chat' && !document.hidden) chatPoll(); }, 60000);
       const chatCard = $('.chat-card');
       if (chatCard) {
         chatCard.addEventListener('dragover', (e) => { e.preventDefault(); chatCard.classList.add('drag'); });
@@ -2577,11 +2577,19 @@
     clearTimeout(watchdog);
     hideBootFallback();
     if (Store.user) {
-      notifSubscribe();
-      try { await withTimeout(Store.loadContent(), 20000); } catch (e) { console.error(e); }
-      try { Store.touch(); } catch (e) {}
-      try { await render(); } catch (e) { console.error(e); showFatal(e); }
+      setTimeout(notifSubscribe, 2500);              // الـrealtime بعد ما الصفحة تظهر
+      if (!Store.content()) {
+        try { await withTimeout(Store.loadContent(), 20000); } catch (e) { console.error(e); }
+        try { await render(); } catch (e) { console.error(e); showFatal(e); }
+      }
+      setTimeout(() => { try { Store.touch(); } catch (e) {} }, 3000);
     }
+    // تشخيص مخفي: ?diag=1 يعرض أزمنة الاتصال بسوبابيز
+    try {
+      if (window.HS3Diag && /[?&]diag=1/.test(location.search)) {
+        window.HS3Diag.ping().then((r) => toast('Supabase RTT: ' + r.rtt_ms.join(' / ') + ' ms'));
+      } else if (window.HS3Diag) { setTimeout(() => window.HS3Diag.ping(), 6000); }
+    } catch (e) {}
   }
   document.addEventListener('DOMContentLoaded', boot);
   if (document.readyState !== 'loading') boot();
