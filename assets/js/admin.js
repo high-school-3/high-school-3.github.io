@@ -47,6 +47,7 @@
     ['exams', 'الامتحانات', 'file-text'],
     ['students', 'الطلاب', 'users'],
     ['staff', 'فريق الإدارة', 'shield-check'],
+    ['tutor', 'المدرس الذكي', 'sparkles'],
     ['reports', 'بلاغات الأسئلة', 'flag'],
     ['audit', 'سجل العمليات', 'history'],
     ['settings', 'الإعدادات', 'settings']
@@ -54,7 +55,7 @@
   const GROUPS = [
     ['الرئيسية', ['overview']],
     ['إدارة الطلاب', ['students', 'staff']],
-    ['المحتوى', ['subjects', 'questions', 'exams']],
+    ['المحتوى', ['subjects', 'questions', 'exams', 'tutor']],
     ['المتابعة', ['reports', 'audit']],
     ['النظام', ['settings']]
   ];
@@ -382,6 +383,48 @@
       </tbody></table></div>`;
   }
 
+  async function vTutor() {
+    const [usage, profs] = await Promise.all([Store.aiUsage(), Store.allProfiles()]);
+    const today = new Date().toISOString().slice(0, 10);
+    const total = usage.reduce((a, u) => a + Number(u.count || 0), 0);
+    const todayCount = usage.filter(u => String(u.day) === today).reduce((a, u) => a + Number(u.count || 0), 0);
+    const users = new Set(usage.map(u => String(u.user_id))).size;
+    const days = [], counts = [];
+    for (let i = 13; i >= 0; i--) {
+      const d = new Date(Date.now() - i * 864e5);
+      const key = d.toISOString().slice(0, 10);
+      days.push(d.toLocaleDateString('ar-EG', { day: 'numeric', month: 'numeric' }));
+      counts.push(usage.filter(u => String(u.day) === key).reduce((a, u) => a + Number(u.count || 0), 0));
+    }
+    window.__ai = { days, counts };
+    const perUser = {};
+    usage.forEach(u => { const k = String(u.user_id); perUser[k] = (perUser[k] || 0) + Number(u.count || 0); });
+    const rows = Object.keys(perUser).sort((a, b) => perUser[b] - perUser[a]).slice(0, 20).map(id => {
+      const p = profs.find(x => String(x.id) === id) || {};
+      return `<tr><td>${esc(p.full_name || 'طالب')}</td><td class="xs ltr">${esc(p.email || id.slice(0, 8))}</td><td class="num">${nf(perUser[id])}</td></tr>`;
+    }).join('');
+
+    return `<div class="phead"><h2>${icon('sparkles')} المدرس الذكي</h2><div class="sub">استخدام المساعد الذكي — أرقام حقيقية من جدول ai_usage</div></div>
+      <div class="grid g4" style="margin-bottom:14px">
+        <div class="card kpi-card"><div class="kpi"><div><div class="kpi-lbl">إجمالي الرسائل</div><div class="kpi-val num">${nf(total)}</div><div class="kpi-foot mut">من أول تشغيل</div></div><div class="kpi-ic">${icon('message-square')}</div></div></div>
+        <div class="card kpi-card"><div class="kpi"><div><div class="kpi-lbl">رسائل النهاردة</div><div class="kpi-val num">${nf(todayCount)}</div><div class="kpi-foot mut">الحد 40 لكل طالب/يوم</div></div><div class="kpi-ic ${todayCount ? 'ok' : ''}">${icon('activity')}</div></div></div>
+        <div class="card kpi-card"><div class="kpi"><div><div class="kpi-lbl">طلاب استخدموه</div><div class="kpi-val num">${nf(users)}</div><div class="kpi-foot mut">حساب واحد على الأقل</div></div><div class="kpi-ic">${icon('users')}</div></div></div>
+        <div class="card kpi-card"><div class="kpi"><div><div class="kpi-lbl">متوسط لكل طالب</div><div class="kpi-val num">${users ? Math.round(total / users) : 0}</div><div class="kpi-foot mut">رسالة</div></div><div class="kpi-ic">${icon('bar-chart-3')}</div></div></div>
+      </div>
+      <div class="ov-charts">
+        <div class="card">
+          <div class="card-h"><h3>${icon('trending-up')} رسائل آخر 14 يوم</h3></div>
+          <div class="chart-box"><canvas id="aiLine"></canvas></div>
+          ${total === 0 ? '<div class="xs mut center" style="margin-top:6px">مفيش استخدام مسجل لحد الآن — الرسم هيتعمر أول ما الطلاب يسألوا.</div>' : ''}
+        </div>
+        <div class="card">
+          <div class="card-h"><h3>${icon('users')} أكثر الطلاب استخداماً</h3></div>
+          ${rows ? `<table class="tbl"><thead><tr><th>الطالب</th><th>الإيميل</th><th>رسائل</th></tr></thead><tbody>${rows}</tbody></table>`
+                 : '<div class="empty">مفيش استخدام مسجل لحد الآن</div>'}
+        </div>
+      </div>`;
+  }
+
   async function vReports() {
     const [reps, c] = await Promise.all([Store.reportsList(), Store.loadContent()]);
     const open = reps.filter(r => r.status === 'open');
@@ -673,12 +716,36 @@
     if (!Store.user) { document.body.innerHTML = loginView(); paint(); return; }
     if (!Store.isAdmin()) { document.body.innerHTML = deniedView(); paint(); return; }
     if (!Store.content()) await Store.loadContent();
-    const views = { overview: vOverview, subjects: vSubjects, questions: vQuestions, exams: vExams, students: vStudents, staff: vStaff, reports: vReports, audit: vAudit, settings: vSettings };
+    const views = { overview: vOverview, subjects: vSubjects, questions: vQuestions, exams: vExams, students: vStudents, staff: vStaff, tutor: vTutor, reports: vReports, audit: vAudit, settings: vSettings };
     let content = '';
     try { content = await (views[TAB] || vOverview)(); } catch (e) { content = `<div class="card"><div class="empty">خطأ: ${esc(e.message)}</div></div>`; }
     document.body.innerHTML = shell(content);
     paint();
     if (TAB === 'overview') drawOverview();
+    if (TAB === 'tutor') drawAi();
+  }
+
+
+  function drawAi() {
+    if (!window.Chart || !window.__ai) return;
+    const el = document.getElementById('aiLine');
+    if (!el) return;
+    const cs = getComputedStyle(document.documentElement);
+    const line = cs.getPropertyValue('--line').trim() || 'rgba(255,255,255,.08)';
+    const g = el.getContext('2d').createLinearGradient(0, 0, 0, 240);
+    g.addColorStop(0, 'rgba(59,130,246,.35)'); g.addColorStop(1, 'rgba(59,130,246,0)');
+    new Chart(el, {
+      type: 'bar',
+      data: { labels: window.__ai.days, datasets: [{ data: window.__ai.counts, backgroundColor: 'rgba(255,122,24,.75)', borderRadius: 6, maxBarThickness: 26 }] },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { display: false }, tooltip: { rtl: true, callbacks: { label: (c) => ' ' + c.parsed.y + ' رسالة' } } },
+        scales: {
+          x: { grid: { display: false }, ticks: { font: { size: 11 }, maxTicksLimit: 7 } },
+          y: { beginAtZero: true, grid: { color: line }, border: { display: false }, ticks: { font: { size: 11 }, precision: 0, maxTicksLimit: 4 } }
+        }
+      }
+    });
   }
 
   let OVCHARTS = [];
