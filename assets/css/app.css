@@ -238,7 +238,8 @@ select{cursor:pointer}
   background:var(--panel2);border:1px solid rgba(255,122,24,.45);padding:10px 16px;border-radius:12px;letter-spacing:1px}
 .timer i{width:15px;height:15px;color:var(--orange)}
 .timer.low{color:#f87171;border-color:rgba(239,68,68,.4)}
-.exam-wrap{display:grid;grid-template-columns:minmax(0,1fr) 268px;gap:14px;align-items:start}
+.exam-wrap{display:grid;grid-template-columns:minmax(0,1fr) 232px;gap:14px;align-items:start}
+.exam-nav-panel{position:sticky;top:76px}
 .qbox .qtext{font-size:17px;font-weight:700;line-height:1.7;margin:6px 0 16px}
 .qbox .qtext.en{direction:ltr;text-align:left;font-family:'Inter','Cairo',sans-serif;font-size:16px}
 .qtext.en{direction:ltr;text-align:left;font-family:'Inter','Cairo',sans-serif}
@@ -255,9 +256,9 @@ select{cursor:pointer}
 .opt.bad{border-color:rgba(239,68,68,.5);background:rgba(239,68,68,.09)}
 .opt.bad .l{background:var(--red);color:#fff;border-color:var(--red)}
 .opt.en{direction:ltr;text-align:left;font-family:'Inter','Cairo',sans-serif}
-.qnav{display:grid;grid-template-columns:repeat(5,1fr);gap:7px}
-.qnav button{aspect-ratio:1;border-radius:9px;border:1px solid var(--line);background:var(--panel3);color:var(--txt2);
-  font-weight:700;font-size:12.5px;cursor:pointer;font-family:'Inter',sans-serif;transition:var(--tr)}
+.qnav{display:grid;grid-template-columns:repeat(5,1fr);gap:5px}
+.qnav button{aspect-ratio:1;border-radius:8px;border:1px solid var(--line);background:var(--panel3);color:var(--txt2);
+  font-weight:700;font-size:11.5px;cursor:pointer;font-family:'Inter',sans-serif;transition:var(--tr);padding:0;min-height:0}
 .qnav button.done{background:rgba(34,197,94,.16);border-color:rgba(34,197,94,.55);color:#4ade80}
 .qnav button.cur{background:var(--orange);color:#fff;border-color:var(--orange)}
 .qnav button.bm:after{content:"★";font-size:8px;position:relative;top:-6px}
@@ -361,6 +362,7 @@ canvas{max-width:100%}
   .dash .dash-full{grid-column:auto}
   .g2{grid-template-columns:1fr}
   .exam-wrap{grid-template-columns:1fr}
+  .exam-nav-panel{position:static}
   .week{grid-template-columns:repeat(2,minmax(0,1fr))}
   .hero{padding:20px;min-height:auto}
   .hero-art{display:none}
