@@ -11,7 +11,18 @@ window.Store = (function () {
   const isCloud = !!window.HS3_IS_CLOUD;
   let sb = null;
   if (isCloud && window.supabase) {
-    try { sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY); } catch (e) { console.error('supabase init', e); }
+    try {
+      sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY, {
+        auth: {
+          persistSession: true, autoRefreshToken: true,
+          storage: {
+            getItem: (k) => { const v = localStorage.getItem(k); return v !== null ? v : sessionStorage.getItem(k); },
+            setItem: (k, v) => { (localStorage.getItem('hs3:remember') === '1' ? localStorage : sessionStorage).setItem(k, v); },
+            removeItem: (k) => { localStorage.removeItem(k); sessionStorage.removeItem(k); }
+          }
+        }
+      });
+    } catch (e) { console.error('supabase init', e); }
   }
   const cloud = !!sb;
 
@@ -95,7 +106,11 @@ window.Store = (function () {
   async function init() {
     if (cloud) {
       const { data } = await sb.auth.getSession();
-      if (data && data.session) { state.user = data.session.user; await loadProfile(); }
+      if (data && data.session) {
+        state.user = data.session.user; await loadProfile();
+        try { await applyPendingProfile(); await deviceRegister(); }
+        catch (e) { if (e && e.message) console.warn('device', e.message); }
+      }
       sb.auth.onAuthStateChange(async (ev, session) => {
         state.user = session ? session.user : null;
         if (state.user) await loadProfile(); else state.profile = null;
@@ -171,7 +186,12 @@ window.Store = (function () {
     if (cloud) {
       const { data, error } = await sb.auth.signInWithPassword({ email, password: pass });
       if (error) throw new Error(error.message);
-      state.user = data.user; await loadProfile(); return state.profile;
+      state.user = data.user; await loadProfile();
+      await applyPendingProfile();
+      const dev = await deviceRegister();
+      await secLog('login', { device: dev && dev.label });
+      if (dev && dev.isNew) await secLog('new_device', { device: dev.label });
+      return state.profile;
     }
     const users = L('users', {});
     const u = users[email];
@@ -652,6 +672,270 @@ window.Store = (function () {
     return Object.keys(perms).some(k => perms[k]);
   }
 
+  /* ---------- Phase 5a: identity, devices, security ---------- */
+  function setRemember(on) { try { localStorage.setItem('hs3:remember', on ? '1' : '0'); } catch (e) {} }
+  function rememberedPref() { try { return localStorage.getItem('hs3:remember') !== '0'; } catch (e) { return true; } }
+
+  const USERNAME_RE = /^[a-zA-Z0-9_]{3,20}$/;
+  async function usernameCheck(username) {
+    username = String(username || '').trim();
+    if (!USERNAME_RE.test(username)) return 'format';
+    if (!cloud) return 'ok';
+    const low = username.toLowerCase();
+    const [{ data: res }, { data: taken }] = await Promise.all([
+      sb.from('reserved_usernames').select('username').eq('username', low).maybeSingle(),
+      sb.from('profiles').select('id').ilike('username', low).maybeSingle()
+    ]);
+    if (res) return 'reserved';
+    if (taken && (!state.user || String(taken.id) !== String(state.user.id))) return 'taken';
+    return 'ok';
+  }
+
+  async function signUpFull(email, pass, info) {
+    email = String(email).trim().toLowerCase();
+    const chk = await usernameCheck(info.username);
+    if (chk === 'format') throw new Error('اسم المستخدم: 3-20 حرف، حروف إنجليزية أو أرقام أو _ فقط');
+    if (chk === 'reserved') throw new Error('اسم المستخدم ده محجوز');
+    if (chk === 'taken') throw new Error('اسم المستخدم ده ماخوذ، جرّب غيره');
+    if (!info.termsOk) throw new Error('لازم توافق على الشروط');
+    if (cloud) {
+      const { data, error } = await sb.auth.signUp({ email, password: pass, options: { data: { full_name: info.name } } });
+      if (error) throw new Error(error.message);
+      // حفظ البيانات الإضافية لأول دخول بعد تأكيد الإيميل
+      try {
+        localStorage.setItem(K + 'pending_profile', JSON.stringify({
+          username: info.username.trim(), display_name: info.displayName || info.name,
+          dob: info.dob || null, terms_accepted_at: new Date().toISOString()
+        }));
+      } catch (e) {}
+      if (data.session) { state.user = data.user; await loadProfile(); await applyPendingProfile(); }
+      else throw new Error('تم إنشاء الحساب. افتح إيميلك واكتب كود التأكيد أو اضغط الرابط، وبعدين سجّل الدخول.');
+      return state.profile;
+    }
+    return signUp(email, pass, info.name);
+  }
+
+  async function applyPendingProfile() {
+    if (!cloud || !state.user) return;
+    let pend = null;
+    try { pend = JSON.parse(localStorage.getItem(K + 'pending_profile') || 'null'); } catch (e) {}
+    if (!pend) return;
+    try {
+      const chk = await usernameCheck(pend.username);
+      const upd = {};
+      if (chk === 'ok') upd.username = pend.username;
+      if (pend.display_name) upd.display_name = pend.display_name;
+      if (Object.keys(upd).length) await sb.from('profiles').update(upd).eq('id', state.user.id);
+      const priv = {};
+      if (pend.dob) priv.dob = pend.dob;
+      if (pend.terms_accepted_at) priv.terms_accepted_at = pend.terms_accepted_at;
+      if (Object.keys(priv).length) await sb.from('profile_private').update(priv).eq('user_id', state.user.id);
+      await loadProfile(true);
+    } catch (e) {}
+    try { localStorage.removeItem(K + 'pending_profile'); } catch (e) {}
+  }
+
+  function deviceKey() {
+    let k = null;
+    try { k = localStorage.getItem(K + 'dk'); } catch (e) {}
+    if (!k) { k = uid('dev'); try { localStorage.setItem(K + 'dk', k); } catch (e) {} }
+    return k;
+  }
+  function parseUA() {
+    const ua = navigator.userAgent || '';
+    let browser = 'متصفح', os = 'جهاز';
+    if (/Edg\//.test(ua)) browser = 'Edge'; else if (/Chrome\//.test(ua)) browser = 'Chrome';
+    else if (/Firefox\//.test(ua)) browser = 'Firefox'; else if (/Safari\//.test(ua)) browser = 'Safari';
+    if (/Windows/.test(ua)) os = 'Windows'; else if (/Android/.test(ua)) os = 'Android';
+    else if (/iPhone|iPad/.test(ua)) os = 'iOS'; else if (/Mac OS/.test(ua)) os = 'macOS'; else if (/Linux/.test(ua)) os = 'Linux';
+    return { browser, os, label: browser + ' · ' + os };
+  }
+  async function deviceRegister() {
+    if (!cloud || !state.user) return null;
+    const ua = parseUA();
+    const key = deviceKey();
+    const { data: existing } = await sb.from('devices').select('*').eq('user_id', state.user.id).eq('device_key', key).maybeSingle();
+    if (existing && existing.revoked) {
+      await secLog('revoked_device_used', { device: ua.label });
+      await signOut();
+      throw new Error('تم تسجيل خروج هذا الجهاز من حسابك');
+    }
+    const isNew = !existing;
+    if (isNew) {
+      await sb.from('devices').insert({ user_id: state.user.id, device_key: key, browser: ua.browser, os: ua.os, label: ua.label });
+    } else if (Date.now() - new Date(existing.last_seen).getTime() > 10 * 60 * 1000) {
+      await sb.from('devices').update({ last_seen: new Date().toISOString() }).eq('id', existing.id);
+    }
+    return { isNew, label: ua.label };
+  }
+  async function devicesList() {
+    if (!cloud || !state.user) return [];
+    const { data } = await sb.from('devices').select('*').eq('user_id', state.user.id).order('last_seen', { ascending: false });
+    return (data || []).map(d => Object.assign(d, { current: d.device_key === deviceKey() }));
+  }
+  async function deviceRevoke(id) {
+    if (!cloud || !state.user) throw new Error('لازم تسجل دخول');
+    const { error } = await sb.from('devices').update({ revoked: true }).eq('id', id).eq('user_id', state.user.id);
+    if (error) throw error;
+    await secLog('device_revoked', { device_id: id });
+  }
+  async function deviceTrust(id, on) {
+    if (!cloud || !state.user) throw new Error('لازم تسجل دخول');
+    const { error } = await sb.from('devices').update({ trusted: !!on }).eq('id', id).eq('user_id', state.user.id);
+    if (error) throw error;
+  }
+  async function signOutOthers() {
+    if (cloud) await sb.auth.signOut({ scope: 'others' });
+    if (state.user) await secLog('signout_others', {});
+  }
+
+  async function secLog(event, meta) {
+    if (!cloud || !state.user) return;
+    try { await sb.from('security_log').insert({ user_id: state.user.id, event, meta: meta || {} }); } catch (e) {}
+  }
+  async function secLogList(limit) {
+    if (!cloud || !state.user) return [];
+    const { data } = await sb.from('security_log').select('*').eq('user_id', state.user.id).order('created_at', { ascending: false }).limit(limit || 50);
+    return data || [];
+  }
+
+  /* حد المحاولات الفاشلة: طبقة واجهة رادعة؛ الحماية الحقيقية من rate limits بتاعة Supabase نفسها */
+  function lockRec(email) { try { return JSON.parse(localStorage.getItem(K + 'lock:' + email) || '{"n":0}'); } catch (e) { return { n: 0 }; } }
+  function loginGuard(email) {
+    const r = lockRec(email);
+    if (r.until && Date.now() < r.until) {
+      const mins = Math.ceil((r.until - Date.now()) / 60000);
+      throw new Error('محاولات كتير غلط. الحساب متقفل مؤقتًا، جرّب بعد ' + mins + ' دقيقة');
+    }
+  }
+  function loginFailed(email) {
+    const r = lockRec(email); r.n = (r.n || 0) + 1;
+    if (r.n >= 10) { r.until = Date.now() + 60 * 60000; r.n = 0; }
+    else if (r.n >= 5) { r.until = Date.now() + 10 * 60000; r.n = 0; }
+    try { localStorage.setItem(K + 'lock:' + email, JSON.stringify(r)); } catch (e) {}
+    return r;
+  }
+  function loginReset(email) { try { localStorage.removeItem(K + 'lock:' + email); } catch (e) {} }
+
+  async function sha256hex(text) {
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+    return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+  }
+  async function recoveryGenerate() {
+    if (!cloud || !state.user) throw new Error('لازم تسجل دخول');
+    const codes = [];
+    for (let i = 0; i < 8; i++) {
+      const c = [...crypto.getRandomValues(new Uint8Array(4))].map(b => b.toString(16).padStart(2, '0')).join('');
+      codes.push(c.slice(0, 4) + '-' + c.slice(4));
+    }
+    await sb.from('recovery_codes').delete().eq('user_id', state.user.id);
+    for (const c of codes) await sb.from('recovery_codes').insert({ user_id: state.user.id, code_hash: await sha256hex(c) });
+    await secLog('recovery_codes_generated', {});
+    return codes;
+  }
+
+  async function profileUpdate(fields) {
+    if (!cloud || !state.user) throw new Error('لازم تسجل دخول');
+    const upd = {};
+    if (fields.display_name !== undefined) upd.display_name = String(fields.display_name).slice(0, 60);
+    if (fields.bio !== undefined) upd.bio = String(fields.bio).slice(0, 300);
+    if (fields.cover_url !== undefined) upd.cover_url = fields.cover_url;
+    if (fields.username !== undefined && fields.username !== (state.profile && state.profile.username)) {
+      const last = state.profile && state.profile.username_changed_at;
+      if (last && Date.now() - new Date(last).getTime() < 30 * 864e5) {
+        const days = Math.ceil((30 * 864e5 - (Date.now() - new Date(last).getTime())) / 864e5);
+        throw new Error('تقدر تغيّر اسم المستخدم بعد ' + days + ' يوم');
+      }
+      const chk = await usernameCheck(fields.username);
+      if (chk === 'format') throw new Error('اسم المستخدم: 3-20 حرف، حروف إنجليزية أو أرقام أو _ فقط');
+      if (chk === 'reserved') throw new Error('اسم المستخدم ده محجوز');
+      if (chk === 'taken') throw new Error('اسم المستخدم ده ماخوذ');
+      upd.username = String(fields.username).trim();
+      upd.username_changed_at = new Date().toISOString();
+    }
+    if (!Object.keys(upd).length) return;
+    const { error } = await sb.from('profiles').update(upd).eq('id', state.user.id);
+    if (error) throw error;
+    await secLog('profile_updated', { fields: Object.keys(upd) });
+    await loadProfile(true);
+  }
+  async function privacyUpdate(fields) {
+    const upd = {};
+    ['show_activity', 'allow_messages', 'discoverable'].forEach(k => { if (fields[k] !== undefined) upd[k] = !!fields[k]; });
+    if (!Object.keys(upd).length) return;
+    const { error } = await sb.from('profiles').update(upd).eq('id', state.user.id);
+    if (error) throw error;
+    await secLog('privacy_updated', upd);
+    await loadProfile(true);
+  }
+  async function profileByUsername(username) {
+    if (!cloud) return null;
+    const { data } = await sb.from('profiles').select('id,username,display_name,full_name,bio,avatar_url,cover_url,verified,role,created_at,discoverable').ilike('username', String(username).trim()).maybeSingle();
+    return data;
+  }
+
+  async function passwordChange(newPass) {
+    if (!cloud || !state.user) throw new Error('لازم تسجل دخول');
+    const { error } = await sb.auth.updateUser({ password: newPass });
+    if (error) throw new Error(error.message);
+    await secLog('password_change', {});
+    try { await sb.auth.signOut({ scope: 'others' }); } catch (e) {}
+  }
+  async function emailChange(newEmail) {
+    if (!cloud || !state.user) throw new Error('لازم تسجل دخول');
+    const { error } = await sb.auth.updateUser({ email: String(newEmail).trim().toLowerCase() });
+    if (error) throw new Error(error.message);
+    await secLog('email_change_requested', {});
+  }
+  async function passwordResetRequest(email) {
+    if (!cloud) throw new Error('غير متاح في الوضع التجريبي');
+    const { error } = await sb.auth.resetPasswordForEmail(String(email).trim().toLowerCase(), { redirectTo: location.origin + location.pathname });
+    if (error) throw new Error(error.message);
+  }
+  async function passwordResetFinish(newPass) {
+    if (!cloud) throw new Error('غير متاح');
+    const { error } = await sb.auth.updateUser({ password: newPass });
+    if (error) throw new Error(error.message);
+  }
+
+  async function blockUser(id) {
+    if (!cloud || !state.user) throw new Error('لازم تسجل دخول');
+    const { error } = await sb.from('user_blocks').insert({ blocker_id: state.user.id, blocked_id: id });
+    if (error && !String(error.message).includes('duplicate')) throw error;
+  }
+  async function unblockUser(id) {
+    if (!cloud || !state.user) return;
+    await sb.from('user_blocks').delete().eq('blocker_id', state.user.id).eq('blocked_id', id);
+  }
+  async function myBlocks() {
+    if (!cloud || !state.user) return [];
+    const { data } = await sb.from('user_blocks').select('blocked_id,created_at').eq('blocker_id', state.user.id);
+    return data || [];
+  }
+
+  async function mfaEnrollTOTP() {
+    if (!cloud || !state.user) throw new Error('لازم تسجل دخول');
+    const { data, error } = await sb.auth.mfa.enroll({ factorType: 'totp' });
+    if (error) throw new Error(error.message);
+    return { factorId: data.id, secret: data.totp.secret, uri: data.totp.uri };
+  }
+  async function mfaVerifyTOTP(factorId, code) {
+    const ch = await sb.auth.mfa.challenge({ factorId });
+    if (ch.error) throw new Error(ch.error.message);
+    const v = await sb.auth.mfa.verify({ factorId, challengeId: ch.data.id, code });
+    if (v.error) throw new Error(v.error.message);
+    return true;
+  }
+  async function mfaUnenroll(factorId) {
+    const { error } = await sb.auth.mfa.unenroll({ factorId });
+    if (error) throw new Error(error.message);
+  }
+  async function mfaFactors() {
+    if (!cloud) return [];
+    const { data } = await sb.auth.mfa.listFactors();
+    return (data && data.totp) || [];
+  }
+
   return {
     mode: cloud ? 'cloud' : 'demo', isCloud: cloud, sb,
     touch, deviceInfo, notificationsList, markNotificationsRead, sendNotification,
@@ -659,7 +943,11 @@ window.Store = (function () {
     chatList, chatSend, chatUploadImage, chatUploadFile, chatUpdate, chatDelete, chatReport, chatReportsList, updateChatReport,
     chatChannels, chatCreateChannel, chatRenameChannel, chatDeleteChannel, chatLatestByChannel, chatMyReads, chatMarkRead,
     myAttempts, saveAttempt, deleteAttempt,
-    init, signIn, signUp, signOut,
+    init, signIn, signUp, signOut, signUpFull, setRemember, rememberedPref, usernameCheck, applyPendingProfile,
+    deviceKey, deviceRegister, devicesList, deviceRevoke, deviceTrust, signOutOthers,
+    secLog, secLogList, loginGuard, loginFailed, loginReset, recoveryGenerate,
+    profileUpdate, privacyUpdate, profileByUsername, passwordChange, emailChange, passwordResetRequest, passwordResetFinish,
+    blockUser, unblockUser, myBlocks, mfaEnrollTOTP, mfaVerifyTOTP, mfaUnenroll, mfaFactors,
     get user() { return state.user; }, get profile() { return state.profile; }, isAdmin,
     loadContent, content, subject, exam, question, questionsOf, chaptersOf, questionsOfChapter, questionsOfSubject,
     saveResult, myResults, allResults, leaderboard,
