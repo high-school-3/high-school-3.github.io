@@ -643,3 +643,51 @@ body.no-copy img{-webkit-user-drag:none}
 .calc-hr{font-size:15px;font-weight:800;color:var(--orange);direction:ltr;text-align:right}
 @media (max-width:900px){.calc-page{grid-template-columns:1fr}}
 @media (max-width:480px){.calc-pad{gap:5px}.calc-key{padding:9px 2px;font-size:13.5px;border-radius:9px}.calc-key.calc-fn{font-size:11.5px}.calc-ans{font-size:24px}}
+/* calc v2 */
+.calc-screen{min-height:104px;overflow:hidden}
+.calc-expr,.calc-ans{overflow:hidden!important;scrollbar-width:none;-ms-overflow-style:none;text-overflow:clip}
+.calc-expr::-webkit-scrollbar,.calc-ans::-webkit-scrollbar{display:none;width:0;height:0}
+.calc-pad{display:flex;flex-direction:column;gap:12px;grid-template-columns:none}
+.calc-sci{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+.calc-main{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.calc-key{height:46px;padding:0 2px;border-radius:12px;font-size:16px;min-width:0}
+.calc-sci .calc-key{height:40px;font-size:12.5px;border-radius:10px}
+.calc-key.calc-fn{font-size:12.5px}
+.calc-key.on{background:rgba(255,122,24,.22);border-color:var(--orange);color:var(--orange)}
+.calc-key.calc-var{color:var(--orange);font-size:13px}
+.calc-key.calc-op,.calc-key.calc-aux{background:rgba(255,122,24,.12);border:1px solid rgba(255,122,24,.35);color:var(--orange);font-size:18px}
+.calc-key.calc-aux{font-size:15px}
+.calc-key.calc-eq{height:50px;font-size:22px}
+.calc-key small.calc-alt{font-size:8px}
+@media (max-width:480px){.calc-card{padding:10px}.calc-sci{gap:5px}.calc-main{gap:7px}.calc-key{height:46px;padding:0 1px;font-size:16px;border-radius:12px}.calc-sci .calc-key{height:38px;font-size:11px}.calc-key.calc-fn{font-size:11px}.calc-ans{font-size:28px}.calc-key.calc-eq{height:50px}}
+/* acct v2 */
+.acc-wrap{display:grid;grid-template-columns:260px minmax(0,1fr);gap:18px;align-items:start}
+.acc-nav{display:flex;flex-direction:column;gap:3px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:10px;position:sticky;top:84px}
+.acc-me{display:flex;gap:10px;align-items:center;padding:8px 8px 12px;border-bottom:1px solid var(--line);margin-bottom:6px;min-width:0}
+.acc-me>div:last-child{min-width:0;overflow:hidden}.acc-me b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.acc-item{display:flex;align-items:center;gap:10px;background:none;border:0;color:var(--txt2);padding:11px 12px;border-radius:10px;cursor:pointer;font:inherit;font-weight:700;font-size:14px;text-align:start;width:100%}
+.acc-item span{flex:1}.acc-item em{display:none;font-style:normal;color:var(--mut)}
+.acc-item:hover{background:var(--panel2);color:var(--txt)}
+.acc-item.on{background:rgba(255,122,24,.14);color:var(--orange)}
+.acc-item.danger{color:#ff6b6b}
+.acc-sep{height:1px;background:var(--line);margin:6px 4px}
+.acc-main{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px;min-height:320px;min-width:0}
+.acc-back{display:none;background:none;border:0;color:var(--orange);font:inherit;font-weight:800;padding:0 0 12px;cursor:pointer;align-items:center;gap:6px}
+.acc-h{margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid var(--line)}.acc-h h3{display:flex;align-items:center;gap:8px;font-size:18px}
+.acc-row{padding:12px 0;border-bottom:1px solid var(--line)}
+.acc-prof{display:flex;gap:14px;align-items:center;margin-bottom:18px}
+.acc-field{display:flex;gap:10px;align-items:flex-end;margin-top:14px}.acc-field .field{flex:1;margin:0}.acc-field .btn{height:42px;flex:none}
+.acc-note{margin-top:6px}
+.acc-flat .card{background:none;border:0;padding:0;margin:0 0 18px;box-shadow:none}
+.acc-stats{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.acc-badges{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:16px}
+.acc-badge{display:flex;flex-direction:column;align-items:center;gap:3px;text-align:center;padding:12px 6px;border-radius:12px;border:1px solid var(--line);background:var(--panel3);opacity:.45;color:var(--mut)}
+.acc-badge.ok{opacity:1;background:rgba(255,122,24,.08);color:var(--orange)}.acc-badge b{color:var(--txt);font-size:12px}.acc-badge span{font-size:10px;color:var(--mut)}
+@media (max-width:768px){
+ .acc-wrap{display:block}
+ .acc-main{display:none;padding:14px}
+ .acc-wrap.has-sec .acc-nav{display:none}.acc-wrap.has-sec .acc-main{display:block}
+ .acc-nav{position:static;padding:8px}.acc-item em{display:block}.acc-back{display:flex}
+ .acc-badges{grid-template-columns:1fr 1fr}.acc-field{flex-wrap:wrap}.acc-field .btn{width:100%}
+}
+.acc-flat .card-h{display:none}
