@@ -126,8 +126,14 @@ window.Store = (function () {
   async function loadProfile() {
     if (!state.user) { state.profile = null; return null; }
     try {
-      const rows = await db.select('profiles');
-      let found = rows.find(r => String(r.id) === String(state.user.id));
+      let found = null;
+      if (cloud) {
+        const { data: own } = await sb.from('profiles').select('*').eq('id', state.user.id);
+        found = (own && own[0]) || null;
+      } else {
+        const rows = await db.select('profiles');
+        found = rows.find(r => String(r.id) === String(state.user.id));
+      }
       if (!found) {
         found = await db.insert('profiles', {
           id: state.user.id,
