@@ -539,6 +539,38 @@ window.Store = (function () {
     }
     return r;
   }
+  /* ---------- paused exam attempts ---------- */
+  async function myAttempts() {
+    if (!state.user || !cloud) return [];
+    try {
+      const { data, error } = await sb.from('exam_attempts').select('*').eq('status', 'paused').order('updated_at', { ascending: false });
+      if (error) throw error;
+      return data || [];
+    } catch (e) { console.error('myAttempts', e); return []; }
+  }
+  async function saveAttempt(ex, rowId) {
+    if (!state.user || !cloud) return null;
+    const now = new Date().toISOString();
+    const row = {
+      user_id: state.user.id, exam_id: String(ex.id), title: ex.title, subject: ex.subject,
+      minutes: ex.minutes, questions: ex.questions, answers: ex.answers, idx: ex.idx,
+      left_seconds: Math.max(0, Math.round(ex.left)), practice: !!ex.practice, status: 'paused',
+      paused_at: now, updated_at: now
+    };
+    if (rowId) {
+      const { data, error } = await sb.from('exam_attempts').update(row).eq('id', rowId).select().single();
+      if (error) { console.error('attempt update', error); return rowId; }
+      return data && data.id;
+    }
+    const { data, error } = await sb.from('exam_attempts').insert(row).select().single();
+    if (error) { console.error('attempt insert', error); return null; }
+    return data && data.id;
+  }
+  async function deleteAttempt(rowId) {
+    if (!cloud || !rowId) return;
+    const { error } = await sb.from('exam_attempts').delete().eq('id', rowId);
+    if (error) console.error('attempt delete', error);
+  }
   async function examAttempts(examId) {
     try {
       const rows = await myResults();
@@ -562,6 +594,7 @@ window.Store = (function () {
     touch, deviceInfo, notificationsList, markNotificationsRead, sendNotification,
     logAdmin, auditList, reportQuestion, reportsList, updateReport, updateStudent, examAttempts, hasPerm, isStaff,
     chatList, chatSend, chatUploadImage, chatUpdate, chatDelete, chatReport, chatReportsList, updateChatReport,
+    myAttempts, saveAttempt, deleteAttempt,
     init, signIn, signUp, signOut,
     get user() { return state.user; }, get profile() { return state.profile; }, isAdmin,
     loadContent, content, subject, exam, question, questionsOf, chaptersOf, questionsOfChapter, questionsOfSubject,
