@@ -163,6 +163,20 @@ create policy profiles_insert on public.profiles for insert with check (auth.uid
 drop policy if exists profiles_update on public.profiles;
 create policy profiles_update on public.profiles for update using (auth.uid() = id or public.is_admin());
 
+-- حماية: ممنوع أي مستخدم يرفع نفسه أدمن (تغيير role محجوز للأدمن فقط)
+create or replace function public.guard_profile_role() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if new.role is distinct from old.role and not public.is_admin() then
+    new.role := old.role;
+  end if;
+  return new;
+end; $$;
+
+drop trigger if exists profiles_guard_role on public.profiles;
+create trigger profiles_guard_role before update on public.profiles
+  for each row execute function public.guard_profile_role();
+
 -- المحتوى: قراءة للجميع، كتابة للأدمن فقط
 do $$
 declare t text;
