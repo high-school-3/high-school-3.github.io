@@ -573,8 +573,10 @@
     go('result/' + (result.id || 'last'));
   }
 
-  /* ---------- chat (public room) ---------- */
-  let CHAT = { msgs: [], profiles: {}, timer: null, seq: 0, sending: false, imageFile: null, imagePrev: null };
+  /* ---------- chat (Discord-style: channels, realtime, attachments) ---------- */
+  let CHAT = { channels: [], active: 'general', msgs: [], profiles: {}, reads: {}, latest: {}, typing: {},
+    sending: false, file: null, filePrev: null, fileIsImage: false, editId: null, sub: null, typeCh: null,
+    seq: 0, timer: null, lastTypeSent: 0, touchT: null };
 
   function chatErr(e) {
     const m = (e && e.message) || '';
@@ -584,86 +586,183 @@
     if (m.indexOf('too_many_open_reports') >= 0) return 'عندك بلاغات كتير مفتوحة بالفعل';
     if (m.indexOf('duplicate key') >= 0) return 'أنت مبلّغ عن الرسالة دي قبل كده';
     if (m.indexOf('row-level security') >= 0) return 'مش مسموح بالعملية دي';
-    if (m.indexOf('2MB') >= 0 || m.indexOf('exceeded') >= 0) return 'الصورة أكبر من 2MB';
+    if (m.indexOf('2MB') >= 0) return 'الصورة أكبر من 2MB';
+    if (m.indexOf('10MB') >= 0 || m.indexOf('exceeded') >= 0) return 'الملف أكبر من الحد المسموح';
     return 'حصل خطأ. جرب تاني';
+  }
+
+  function chatChannel(id) { return CHAT.channels.find(c => c.id === id) || null; }
+  function chatUnread(chId) {
+    const l = CHAT.latest[chId];
+    if (!l) return false;
+    if (Store.user && String(l.user_id) === String(Store.user.id)) return false;
+    const r = CHAT.reads[chId];
+    return !r || new Date(l.created_at) > new Date(r);
   }
 
   function viewChat() {
     if (!Store.isCloud) return `<div class="card"><div class="empty">${icon('message-circle')}<div>المحادثة بتشتغل على المنصة السحابية فقط</div></div></div>`;
     return `
-      <div class="phead"><h2>${icon('message-circle')} المحادثة العامة</h2>
-        <div class="sub">غرفة واحدة لكل الطلاب والإدارة · احترم زمايلك — السبام بيتحظر تلقائي</div></div>
-      <div class="card chat-card">
-        <div class="chat-list" id="chatList"><div class="empty">${icon('clock')} بيحمّل...</div></div>
-        <div class="chat-composer">
-          <div class="chat-imgprev" id="chatImgPrev"></div>
-          <div class="chat-input-row">
-            <button class="iconbtn" id="chatAttach" title="أرفق صورة">${icon('image')}</button>
-            <input type="file" id="chatImgFile" accept="image/png,image/jpeg,image/webp" hidden>
-            <textarea id="chatBody" rows="1" maxlength="1000" placeholder="اكتب رسالتك..."></textarea>
-            <button class="btn primary" id="chatSend">${icon('send')} إرسال</button>
+      <div class="phead"><h2>${icon('message-circle')} المحادثة</h2>
+        <div class="sub">قنوات لكل مادة + إعلانات الإدارة · الرسائل بتوصل لحظيًا · احترم زمايلك</div></div>
+      <div class="chat-shell">
+        <div class="chat-channels" id="chatChannels"></div>
+        <div class="card chat-card">
+          <div class="chat-head" id="chatHead"></div>
+          <div class="chat-list" id="chatList"><div class="empty">${icon('clock')} بيحمّل...</div></div>
+          <div class="chat-typing" id="chatTyping"></div>
+          <div class="chat-composer" id="chatComposer">
+            <div class="chat-editbar" id="chatEditBar" style="display:none">
+              <span>${icon('pencil')} بتعدّل رسالة</span>
+              <button class="iconbtn" onclick="App.chatCancelEdit()" title="إلغاء">${icon('x')}</button>
+            </div>
+            <div class="chat-imgprev" id="chatImgPrev"></div>
+            <div class="chat-input-row">
+              <button class="iconbtn" id="chatAttach" title="أرفق صورة أو ملف">${icon('paperclip')}</button>
+              <input type="file" id="chatImgFile" accept="image/png,image/jpeg,image/webp,image/gif,.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.csv,.zip,.mp3,.wav,.ogg,.m4a,.mp4,.webm,.mov" hidden>
+              <textarea id="chatBody" rows="1" maxlength="1000" placeholder="اكتب رسالتك..."></textarea>
+              <button class="btn primary" id="chatSend">${icon('send')} إرسال</button>
+            </div>
+            <div class="xs mut" style="margin-top:8px">صور حتى 2MB · ملفات (مستندات/صوت/فيديو قصير/zip) حتى 10MB · كليك يمين أو ضغطة مطوّلة على أي رسالة للخيارات</div>
           </div>
-          <div class="xs mut" style="margin-top:8px">صور حتى 2MB · تقدر تعدّل أو تمسح رسالتك · الإدارة تقدر تمسح أي رسالة مخالفة</div>
         </div>
       </div>`;
   }
 
   function chatWire() {
     const ta = $('#chatBody');
-    if (ta) ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); App.chatSend(); } });
+    if (ta) {
+      ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); App.chatSend(); } });
+      ta.addEventListener('input', () => App.chatTypingNow());
+    }
     const af = $('#chatImgFile');
-    if (af) af.addEventListener('change', () => App.chatImagePicked(af.files && af.files[0]));
+    if (af) af.addEventListener('change', () => App.chatFilePicked(af.files && af.files[0]));
     const ab = $('#chatAttach');
     if (ab) ab.addEventListener('click', () => { const f = $('#chatImgFile'); if (f) f.click(); });
     const sb = $('#chatSend');
     if (sb) sb.addEventListener('click', () => App.chatSend());
+    document.addEventListener('click', chatCloseMenu);
   }
 
-  function chatMsgHtml(m) {
+  function paintChannels() {
+    const el = $('#chatChannels'); if (!el) return;
+    const staff = Store.isStaff();
+    el.innerHTML = `<div class="chat-ch-title">القنوات</div>` + CHAT.channels.map(c => `
+      <button class="chat-ch ${c.id === CHAT.active ? 'active' : ''}" onclick="App.chatOpenChannel('${c.id}')">
+        ${icon(c.kind === 'announcement' ? 'megaphone' : 'hash')}
+        <span>${esc(c.name)}</span>
+        ${chatUnread(c.id) && c.id !== CHAT.active ? '<i class="chat-dot"></i>' : ''}
+      </button>`).join('') +
+      (staff ? `<button class="chat-ch chat-ch-add" onclick="App.chatAddChannel()">${icon('plus')}<span>قناة جديدة</span></button>` : '');
+    paint();
+  }
+
+  function paintChatHead() {
+    const el = $('#chatHead'); if (!el) return;
+    const c = chatChannel(CHAT.active);
+    const staff = Store.isStaff();
+    const custom = c && c.id !== 'general' && c.id !== 'announcements';
+    el.innerHTML = c ? `
+      <div class="row" style="gap:8px"><b>${icon(c.kind === 'announcement' ? 'megaphone' : 'hash')} ${esc(c.name)}</b>
+        ${c.kind === 'announcement' ? '<span class="chip">للإدارة فقط</span>' : ''}</div>
+      ${staff && custom ? `<div class="row" style="gap:6px">
+        <button class="iconbtn" title="إعادة تسمية" onclick="App.chatRenameChannel()">${icon('pencil')}</button>
+        <button class="iconbtn" title="حذف القناة" onclick="App.chatDeleteChannel()">${icon('trash-2')}</button></div>` : ''}` : '';
+    const comp = $('#chatComposer');
+    if (comp) comp.style.display = (c && c.kind === 'announcement' && !staff) ? 'none' : '';
+    paint();
+  }
+
+  function chatDayLabel(ts) {
+    const d = new Date(ts), now = new Date(), y = new Date(Date.now() - 864e5);
+    if (d.toDateString() === now.toDateString()) return 'اليوم';
+    if (d.toDateString() === y.toDateString()) return 'أمس';
+    return d.toLocaleDateString('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' });
+  }
+
+  function chatMsgHtml(m, grouped) {
     const me = Store.user && String(m.user_id) === String(Store.user.id);
     const prof = CHAT.profiles[String(m.user_id)] || {};
-    const time = new Date(m.created_at).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+    const d = new Date(m.created_at);
+    const time = d.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
     const staff = prof.role && prof.role !== 'student';
-    return `<div class="chat-msg ${me ? 'me' : ''}" data-id="${m.id}">
-      <div class="chat-av" onclick="App.openProfile('${m.user_id}')">${prof.avatar_url ? `<img src="${esc(prof.avatar_url)}" alt="">` : icon('user')}</div>
+    return `<div class="chat-msg ${grouped ? 'cont' : ''}" data-id="${m.id}"
+        oncontextmenu="App.chatMenu(event,'${m.id}')"
+        ontouchstart="App.chatTouchStart(event,'${m.id}')" ontouchend="App.chatTouchEnd()" ontouchmove="App.chatTouchEnd()">
+      ${grouped ? `<div class="chat-side"><span class="chat-side-time">${time}</span></div>` :
+        `<div class="chat-av" onclick="App.openProfile('${m.user_id}')">${prof.avatar_url ? `<img src="${esc(prof.avatar_url)}" alt="">` : icon('user')}</div>`}
       <div class="chat-bubble">
-        <div class="chat-meta">
+        ${grouped ? '' : `<div class="chat-meta">
           <b onclick="App.openProfile('${m.user_id}')">${esc(prof.full_name || 'طالب')}</b>${staff ? '<span class="badge-mini">إدارة</span>' : ''}
-          <span class="xs mut">${time}${m.edited_at ? ' · تم التعديل' : ''}</span>
-        </div>
-        ${m.body ? `<div class="chat-body">${esc(m.body)}</div>` : ''}
+          <span class="xs mut">${time}</span></div>`}
+        ${m.body ? `<div class="chat-body">${esc(m.body)}${m.edited_at ? '<span class="chat-edited">(تم التعديل)</span>' : ''}</div>` : (m.edited_at ? '<div class="chat-edited">(تم التعديل)</div>' : '')}
         ${m.image_url ? `<img class="chat-img" src="${esc(m.image_url)}" loading="lazy" onclick="App.chatViewImage('${esc(m.image_url)}')">` : ''}
-        <div class="chat-actions">
-          ${me ? `<button onclick="App.chatEdit('${m.id}')">${icon('pencil')} تعديل</button><button onclick="App.chatDelete('${m.id}')">${icon('trash-2')} مسح</button>` : `<button onclick="App.chatReport('${m.id}')">${icon('flag')} بلاغ</button>`}
-          ${!me && Store.isStaff() ? `<button onclick="App.chatDelete('${m.id}')">${icon('shield')} مسح كإدارة</button>` : ''}
-        </div>
+        ${m.file_url ? `<a class="chat-file" href="${esc(m.file_url)}" target="_blank" rel="noopener" download>
+          ${icon('file-text')}<span class="chat-file-name">${esc(m.file_name || 'ملف')}</span>
+          <span class="xs mut">${m.file_size ? Math.max(1, Math.round(m.file_size / 1024)) + ' KB' : ''}</span>${icon('download')}</a>` : ''}
       </div>
     </div>`;
+  }
+
+  function chatListHtml() {
+    const out = []; let lastDay = '', lastAuthor = '', lastTs = 0;
+    CHAT.msgs.forEach(m => {
+      const day = new Date(m.created_at).toDateString();
+      if (day !== lastDay) { out.push(`<div class="chat-date"><span>${chatDayLabel(m.created_at)}</span></div>`); lastDay = day; lastAuthor = ''; }
+      const t = new Date(m.created_at).getTime();
+      const grouped = String(m.user_id) === String(lastAuthor) && t - lastTs < 5 * 60 * 1000;
+      out.push(chatMsgHtml(m, grouped));
+      lastAuthor = m.user_id; lastTs = t;
+    });
+    return out.join('');
   }
 
   function paintChat(initial) {
     const el = $('#chatList'); if (!el) return;
     const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 140;
-    el.innerHTML = CHAT.msgs.length ? CHAT.msgs.map(chatMsgHtml).join('') : `<div class="empty">${icon('message-circle')}<div>مفيش رسائل لسه. ابدأ الكلام</div></div>`;
+    el.innerHTML = CHAT.msgs.length ? chatListHtml() : `<div class="empty">${icon('message-circle')}<div>مفيش رسائل لسه. ابدأ الكلام</div></div>`;
     paint();
     if (initial || nearBottom) el.scrollTop = el.scrollHeight;
+  }
+
+  function paintTyping() {
+    const el = $('#chatTyping'); if (!el) return;
+    const now = Date.now();
+    const names = Object.values(CHAT.typing).filter(t => now - t.t < 4000).map(t => t.name);
+    el.innerHTML = names.length ? `${icon('message-circle')} ${esc(names.slice(0, 2).join(' و'))} بيكتب${names.length > 1 ? 'وا' : ''}...` : '';
+    paint();
+  }
+
+  async function chatLoadChannels() {
+    const my = ++CHAT.seq;
+    const [channels, reads, latest] = await Promise.all([Store.chatChannels(), Store.chatMyReads(), Store.chatLatestByChannel()]);
+    if (my !== CHAT.seq) return;
+    CHAT.channels = channels;
+    CHAT.reads = reads;
+    CHAT.latest = latest;
+    if (!chatChannel(CHAT.active)) CHAT.active = (channels[0] && channels[0].id) || 'general';
+    paintChannels();
+    paintChatHead();
   }
 
   async function chatLoad(initial) {
     const my = ++CHAT.seq;
     try {
-      const [msgs, profs] = await Promise.all([Store.chatList(100), Store.publicProfiles()]);
+      const [msgs, profs] = await Promise.all([Store.chatList(100, CHAT.active), Store.publicProfiles()]);
       if (my !== CHAT.seq) return;
       CHAT.msgs = msgs;
       CHAT.profiles = {};
       (profs || []).forEach(p => { CHAT.profiles[String(p.id)] = p; });
       paintChat(initial);
+      Store.chatMarkRead(CHAT.active);
+      CHAT.reads[CHAT.active] = new Date().toISOString();
+      paintChannels();
     } catch (e) { console.error('chat load', e); const el = $('#chatList'); if (el) el.innerHTML = '<div class="empty">تعذر تحميل المحادثة</div>'; }
   }
 
   async function chatPoll() {
     try {
-      const msgs = await Store.chatList(100);
+      const msgs = await Store.chatList(100, CHAT.active);
       const sig = (a) => a.map(m => m.id + '|' + (m.edited_at || '')).join(',');
       if (sig(msgs) !== sig(CHAT.msgs)) {
         const profs = await Store.publicProfiles();
@@ -675,11 +774,96 @@
     } catch (e) { /* silent */ }
   }
 
+  function chatSubscribe() {
+    chatTeardown();
+    if (!Store.isCloud || !Store.sb) return;
+    const sub = Store.sb.channel('chat-live-' + Date.now())
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chat_messages' }, async (p) => {
+        const m = p.new;
+        CHAT.latest[m.channel_id] = m;
+        if (m.channel_id === CHAT.active) {
+          if (!CHAT.msgs.some(x => String(x.id) === String(m.id))) {
+            if (!CHAT.profiles[String(m.user_id)]) {
+              const profs = await Store.publicProfiles();
+              (profs || []).forEach(x => { CHAT.profiles[String(x.id)] = x; });
+            }
+            CHAT.msgs.push(m);
+            paintChat(false);
+          }
+          CHAT.reads[CHAT.active] = new Date().toISOString();
+          Store.chatMarkRead(CHAT.active);
+        }
+        paintChannels();
+      })
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'chat_messages' }, (p) => {
+        const m = p.new;
+        const i = CHAT.msgs.findIndex(x => String(x.id) === String(m.id));
+        if (i >= 0) { CHAT.msgs[i] = Object.assign({}, CHAT.msgs[i], m); paintChat(false); }
+      })
+      .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'chat_messages' }, (p) => {
+        const id = p.old && p.old.id;
+        if (!id) return;
+        const n = CHAT.msgs.length;
+        CHAT.msgs = CHAT.msgs.filter(x => String(x.id) !== String(id));
+        if (CHAT.msgs.length !== n) paintChat(false);
+      })
+      .subscribe();
+    CHAT.sub = sub;
+    const tc = Store.sb.channel('chat-typing-' + CHAT.active);
+    tc.on('broadcast', { event: 'typing' }, (p) => {
+      const d = p.payload || {};
+      if (Store.user && String(d.uid) === String(Store.user.id)) return;
+      if (d.ch !== CHAT.active) return;
+      CHAT.typing[String(d.uid)] = { name: d.name || 'حد', t: Date.now() };
+      paintTyping();
+      setTimeout(paintTyping, 4200);
+    }).subscribe();
+    CHAT.typeCh = tc;
+  }
+
+  function chatTeardown() {
+    if (CHAT.sub && Store.sb) { try { Store.sb.removeChannel(CHAT.sub); } catch (e) {} }
+    if (CHAT.typeCh && Store.sb) { try { Store.sb.removeChannel(CHAT.typeCh); } catch (e) {} }
+    CHAT.sub = null; CHAT.typeCh = null; CHAT.typing = {};
+  }
+
+  /* ---------- context menu (right-click / long-press) ---------- */
+  function chatCloseMenu() { const m = $('#chatCtxMenu'); if (m) m.remove(); }
+
+  function chatOpenMenu(x, y, id) {
+    chatCloseMenu();
+    const m = CHAT.msgs.find(x2 => String(x2.id) === String(id)); if (!m) return;
+    const me = Store.user && String(m.user_id) === String(Store.user.id);
+    const staff = Store.isStaff();
+    const items = [];
+    if (m.body) items.push(`<button data-a="copy">${icon('file-text')} نسخ الرسالة</button>`);
+    if (m.image_url) {
+      items.push(`<button data-a="saveimg">${icon('download')} تحميل الصورة</button>`);
+      items.push(`<button data-a="copyimg">${icon('external-link')} نسخ رابط الصورة</button>`);
+    }
+    if (me) items.push(`<button data-a="edit">${icon('pencil')} تعديل${m.image_url && !m.body ? ' (كابشن)' : ''}</button>`);
+    if (me || staff) items.push(`<button data-a="del" class="danger">${icon('trash-2')} مسح</button>`);
+    if (!me) items.push(`<button data-a="report">${icon('flag')} بلاغ</button>`);
+    if (!items.length) return;
+    const d = document.createElement('div');
+    d.id = 'chatCtxMenu';
+    d.className = 'chat-ctxmenu';
+    d.innerHTML = items.join('');
+    document.body.appendChild(d);
+    const mw = d.offsetWidth, mh = d.offsetHeight;
+    d.style.left = Math.max(8, Math.min(x, window.innerWidth - mw - 8)) + 'px';
+    d.style.top = Math.max(8, Math.min(y, window.innerHeight - mh - 8)) + 'px';
+    d.querySelectorAll('button').forEach(b => b.addEventListener('click', () => { const a = b.dataset.a; chatCloseMenu(); App.chatMenuAction(a, id); }));
+    paint();
+  }
+
+  /* ---------- attachments preview ---------- */
   function paintChatPrev() {
     const el = $('#chatImgPrev'); if (!el) return;
-    el.innerHTML = CHAT.imagePrev
-      ? `<div class="row" style="gap:8px;align-items:center"><img src="${CHAT.imagePrev}" alt=""><button class="iconbtn" onclick="App.chatClearImage()" title="إزالة">${icon('x')}</button></div>`
-      : '';
+    if (!CHAT.filePrev && !CHAT.file) { el.innerHTML = ''; return; }
+    el.innerHTML = CHAT.fileIsImage
+      ? `<div class="row" style="gap:8px;align-items:center"><img src="${CHAT.filePrev}" alt=""><button class="iconbtn" onclick="App.chatClearFile()" title="إزالة">${icon('x')}</button></div>`
+      : `<div class="chat-fileprev">${icon('file-text')}<span>${esc(CHAT.file ? CHAT.file.name : '')}</span><button class="iconbtn" onclick="App.chatClearFile()" title="إزالة">${icon('x')}</button></div>`;
     paint();
   }
 
@@ -1360,7 +1544,7 @@
     const r = route();
     const view = $('#view');
     if (r.name !== 'exam') clearInterval(tickTimer);
-    if (r.name !== 'chat') clearInterval(CHAT.timer);
+    if (r.name !== 'chat') { clearInterval(CHAT.timer); chatTeardown(); chatCloseMenu(); }
     if (Store.user && Store.isCloud) {
       const pf = Store.profile || {};
       const until = pf.suspended_until ? new Date(pf.suspended_until) : null;
@@ -1414,9 +1598,27 @@
     if (r.name === 'tutor') paintTutor();
     if (r.name === 'chat') {
       chatWire();
-      chatLoad(true);
+      (async () => { await chatLoadChannels(); await chatLoad(true); chatSubscribe(); })();
       clearInterval(CHAT.timer);
-      CHAT.timer = setInterval(() => { if (route().name === 'chat') chatPoll(); }, 5000);
+      CHAT.timer = setInterval(() => { if (route().name === 'chat') chatPoll(); }, 20000);
+      const chatCard = $('.chat-card');
+      if (chatCard) {
+        chatCard.addEventListener('dragover', (e) => { e.preventDefault(); chatCard.classList.add('drag'); });
+        chatCard.addEventListener('dragleave', () => chatCard.classList.remove('drag'));
+        chatCard.addEventListener('drop', (e) => {
+          e.preventDefault(); chatCard.classList.remove('drag');
+          const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+          if (f) App.chatFilePicked(f);
+        });
+      }
+      const chatTa = $('#chatBody');
+      if (chatTa) chatTa.addEventListener('paste', (e) => {
+        const items = e.clipboardData && e.clipboardData.items;
+        if (!items) return;
+        for (const it of items) {
+          if (it.kind === 'file') { e.preventDefault(); const f = it.getAsFile(); if (f) App.chatFilePicked(f); break; }
+        }
+      });
     }
     window.scrollTo(0, 0);
   }
@@ -1459,61 +1661,179 @@
     async chatSend() {
       const ta = $('#chatBody');
       const body = ((ta && ta.value) || '').trim();
-      if (!body && !CHAT.imageFile) return;
+      if (CHAT.editId) {
+        const m = CHAT.msgs.find(x => String(x.id) === String(CHAT.editId));
+        if (!m) { App.chatCancelEdit(); return; }
+        if (!body && !m.image_url && !m.file_url) return toast('الرسالة فاضية');
+        try {
+          await Store.chatUpdate(CHAT.editId, body || null);
+          m.body = body || null; m.edited_at = new Date().toISOString();
+          App.chatCancelEdit();
+          paintChat(false); toast('تم التعديل');
+        } catch (e) { toast(chatErr(e)); }
+        return;
+      }
+      if (!body && !CHAT.file) return;
       if (CHAT.sending) return;
       CHAT.sending = true;
       try {
-        let imageUrl = null;
-        if (CHAT.imageFile) imageUrl = await Store.chatUploadImage(CHAT.imageFile);
-        const msg = await Store.chatSend(body || null, imageUrl);
+        let imageUrl = null, fileInfo = null;
+        if (CHAT.file && CHAT.fileIsImage) imageUrl = await Store.chatUploadImage(CHAT.file);
+        else if (CHAT.file) fileInfo = await Store.chatUploadFile(CHAT.file);
+        const msg = await Store.chatSend(body || null, imageUrl, fileInfo, CHAT.active);
         if (ta) ta.value = '';
-        App.chatClearImage();
-        CHAT.msgs.push(msg);
+        App.chatClearFile();
+        if (!CHAT.msgs.some(x => String(x.id) === String(msg.id))) { CHAT.msgs.push(msg); }
         paintChat(true);
+        CHAT.reads[CHAT.active] = new Date().toISOString();
+        Store.chatMarkRead(CHAT.active);
       } catch (e) { console.error(e); toast(chatErr(e)); }
       CHAT.sending = false;
     },
-    chatImagePicked(f) {
+    chatFilePicked(f) {
       if (!f) return;
-      if (f.size > 2 * 1024 * 1024) { toast('الصورة أكبر من 2MB'); const inp = $('#chatImgFile'); if (inp) inp.value = ''; return; }
-      CHAT.imageFile = f;
-      const rd = new FileReader();
-      rd.onload = () => { CHAT.imagePrev = rd.result; paintChatPrev(); };
-      rd.readAsDataURL(f);
+      const isImage = /^image\//.test(f.type || '');
+      if (isImage && f.size > 2 * 1024 * 1024) { toast('الصورة أكبر من 2MB'); const inp = $('#chatImgFile'); if (inp) inp.value = ''; return; }
+      if (!isImage && f.size > 10 * 1024 * 1024) { toast('الملف أكبر من 10MB'); const inp = $('#chatImgFile'); if (inp) inp.value = ''; return; }
+      CHAT.file = f; CHAT.fileIsImage = isImage; CHAT.filePrev = null;
+      if (isImage) {
+        const rd = new FileReader();
+        rd.onload = () => { CHAT.filePrev = rd.result; paintChatPrev(); };
+        rd.readAsDataURL(f);
+      } else paintChatPrev();
     },
-    chatClearImage() {
-      CHAT.imageFile = null; CHAT.imagePrev = null;
+    chatClearFile() {
+      CHAT.file = null; CHAT.filePrev = null; CHAT.fileIsImage = false;
       const inp = $('#chatImgFile'); if (inp) inp.value = '';
       paintChatPrev();
     },
-    async chatEdit(id) {
+    chatEdit(id) {
       const m = CHAT.msgs.find(x => String(x.id) === String(id)); if (!m) return;
-      const body = window.prompt('عدّل رسالتك:', m.body || '');
-      if (body === null) return;
-      if (!body.trim() && !m.image_url) return toast('الرسالة فاضية');
-      try {
-        await Store.chatUpdate(id, body.trim());
-        m.body = body.trim(); m.edited_at = new Date().toISOString();
-        paintChat(false); toast('تم التعديل');
-      } catch (e) { toast(chatErr(e)); }
+      CHAT.editId = id;
+      const ta = $('#chatBody');
+      if (ta) { ta.value = m.body || ''; ta.focus(); }
+      const bar = $('#chatEditBar'); if (bar) bar.style.display = '';
+    },
+    chatCancelEdit() {
+      CHAT.editId = null;
+      const ta = $('#chatBody'); if (ta) ta.value = '';
+      const bar = $('#chatEditBar'); if (bar) bar.style.display = 'none';
     },
     async chatDelete(id) {
       const m = CHAT.msgs.find(x => String(x.id) === String(id)); if (!m) return;
       if (!confirm('تمسح الرسالة؟')) return;
       try {
-        await Store.chatDelete(id, m.image_url);
+        await Store.chatDelete(id, m.image_url, m.file_url);
         CHAT.msgs = CHAT.msgs.filter(x => String(x.id) !== String(id));
         paintChat(false); toast('اتمسحت');
       } catch (e) { toast(chatErr(e)); }
     },
-    async chatReport(id) {
+    chatReport(id) {
       const m = CHAT.msgs.find(x => String(x.id) === String(id)); if (!m) return;
-      const reason = window.prompt('سبب البلاغ (اختياري):');
-      if (reason === null) return;
-      try { await Store.chatReport(m, reason); toast('تم إرسال البلاغ للإدارة'); }
-      catch (e) { toast(chatErr(e)); }
+      const bg = document.createElement('div');
+      bg.className = 'modal-bg';
+      bg.innerHTML = `<div class="modal" style="width:min(440px,100%)">
+        <div class="card-h"><h3>${icon('flag')} بلاغ عن رسالة</h3>
+          <button class="iconbtn" data-x="1">${icon('x')}</button></div>
+        <label class="lbl">نوع البلاغ</label>
+        <select id="repType" class="inp">
+          <option value="spam">سبام</option>
+          <option value="harassment">تحرش أو إساءة</option>
+          <option value="inappropriate">محتوى غير لائق</option>
+          <option value="other" selected>أخرى</option>
+        </select>
+        <label class="lbl" style="margin-top:10px">تفاصيل (اختياري)</label>
+        <textarea id="repDetails" class="inp" rows="3" maxlength="500" placeholder="اكتب تفاصيل تساعد الإدارة في المراجعة..."></textarea>
+        <button class="btn primary" style="width:100%;margin-top:14px" id="repSend">${icon('send')} إرسال البلاغ</button>
+      </div>`;
+      document.body.appendChild(bg); paint();
+      const close = () => bg.remove();
+      bg.addEventListener('click', (e) => { if (e.target === bg) close(); });
+      bg.querySelector('[data-x]').addEventListener('click', close);
+      bg.querySelector('#repSend').addEventListener('click', async () => {
+        const type = bg.querySelector('#repType').value;
+        const details = bg.querySelector('#repDetails').value.trim();
+        try {
+          await Store.chatReport(m, details, type);
+          close(); toast('تم إرسال البلاغ للإدارة');
+        } catch (e) { close(); toast(chatErr(e)); }
+      });
     },
     chatViewImage(url) { window.open(url, '_blank'); },
+    chatMenu(ev, id) {
+      ev.preventDefault(); ev.stopPropagation();
+      chatOpenMenu(ev.clientX, ev.clientY, id);
+    },
+    chatTouchStart(ev, id) {
+      CHAT.touchT = setTimeout(() => {
+        const t = ev.touches && ev.touches[0];
+        if (t) chatOpenMenu(t.clientX, t.clientY, id);
+      }, 500);
+    },
+    chatTouchEnd() { if (CHAT.touchT) { clearTimeout(CHAT.touchT); CHAT.touchT = null; } },
+    chatMenuAction(a, id) {
+      const m = CHAT.msgs.find(x => String(x.id) === String(id)); if (!m) return;
+      if (a === 'copy') { try { navigator.clipboard.writeText(m.body || ''); toast('اتنسخت'); } catch (e) { toast('مش قادر أنسخ'); } }
+      else if (a === 'saveimg') { const l = document.createElement('a'); l.href = m.image_url; l.download = 'image'; l.target = '_blank'; l.rel = 'noopener'; document.body.appendChild(l); l.click(); l.remove(); }
+      else if (a === 'copyimg') { try { navigator.clipboard.writeText(m.image_url || ''); toast('الرابط اتنسخ'); } catch (e) { toast('مش قادر أنسخ'); } }
+      else if (a === 'edit') App.chatEdit(id);
+      else if (a === 'del') App.chatDelete(id);
+      else if (a === 'report') App.chatReport(id);
+    },
+    async chatOpenChannel(id) {
+      if (CHAT.active === id) return;
+      CHAT.active = id;
+      App.chatCancelEdit();
+      App.chatClearFile();
+      CHAT.msgs = [];
+      const el = $('#chatList'); if (el) el.innerHTML = `<div class="empty">${icon('clock')} بيحمّل...</div>`;
+      paintChannels(); paintChatHead();
+      await chatLoad(true);
+      chatSubscribe();
+    },
+    chatTypingNow() {
+      if (!CHAT.typeCh || !Store.user) return;
+      const now = Date.now();
+      if (now - CHAT.lastTypeSent < 2500) return;
+      CHAT.lastTypeSent = now;
+      try {
+        CHAT.typeCh.send({ type: 'broadcast', event: 'typing', payload: { uid: Store.user.id, name: (Store.profile && Store.profile.full_name) || 'طالب', ch: CHAT.active } });
+      } catch (e) {}
+    },
+    async chatAddChannel() {
+      const name = window.prompt('اسم القناة الجديدة:');
+      if (!name || !name.trim()) return;
+      try {
+        await Store.chatCreateChannel(name.trim(), 'text');
+        await chatLoadChannels();
+        toast('القناة اتضافت');
+      } catch (e) { toast(chatErr(e)); }
+    },
+    async chatRenameChannel() {
+      const c = chatChannel(CHAT.active); if (!c) return;
+      const name = window.prompt('اسم القناة:', c.name);
+      if (!name || !name.trim()) return;
+      try {
+        await Store.chatRenameChannel(c.id, name.trim());
+        await chatLoadChannels();
+        toast('اتعدّلت');
+      } catch (e) { toast(chatErr(e)); }
+    },
+    async chatDeleteChannel() {
+      const c = chatChannel(CHAT.active); if (!c) return;
+      if (!confirm('تمسح قناة "' + c.name + '"؟')) return;
+      try {
+        await Store.chatDeleteChannel(c.id);
+        CHAT.active = 'general';
+        await chatLoadChannels();
+        await chatLoad(true);
+        chatSubscribe();
+        toast('القناة اتمسحت');
+      } catch (e) {
+        const msg = (e && e.message) || '';
+        toast(msg.indexOf('violates foreign key') >= 0 ? 'القناة فيها رسائل — امسح رسائلها الأول' : chatErr(e));
+      }
+    },
     onAuthChange() { render(); }
   };
   window.App = App;
