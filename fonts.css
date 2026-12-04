@@ -1,6 +1,6 @@
-@font-face{font-family:'Cairo';font-weight:400;font-display:swap;src:url(8-Cairo-400.ttf) format('truetype')}
-@font-face{font-family:'Cairo';font-weight:600;font-display:swap;src:url(9-Cairo-600.ttf) format('truetype')}
-@font-face{font-family:'Cairo';font-weight:700;font-display:swap;src:url(10-Cairo-700.ttf) format('truetype')}
-@font-face{font-family:'Cairo';font-weight:800;font-display:swap;src:url(11-Cairo-800.ttf) format('truetype')}
-@font-face{font-family:'Inter';font-weight:400;font-display:swap;src:url(12-Inter-400.ttf) format('truetype')}
-@font-face{font-family:'Inter';font-weight:600;font-display:swap;src:url(13-Inter-600.ttf) format('truetype')}
+@font-face{font-family:'Cairo';font-weight:400;font-display:swap;src:url(assets/fonts/8-Cairo-400.woff2) format('woff2'),url(8-Cairo-400.ttf) format('truetype')}
+@font-face{font-family:'Cairo';font-weight:600;font-display:swap;src:url(assets/fonts/9-Cairo-600.woff2) format('woff2'),url(9-Cairo-600.ttf) format('truetype')}
+@font-face{font-family:'Cairo';font-weight:700;font-display:swap;src:url(assets/fonts/10-Cairo-700.woff2) format('woff2'),url(10-Cairo-700.ttf) format('truetype')}
+@font-face{font-family:'Cairo';font-weight:800;font-display:swap;src:url(assets/fonts/11-Cairo-800.woff2) format('woff2'),url(11-Cairo-800.ttf) format('truetype')}
+@font-face{font-family:'Inter';font-weight:400;font-display:swap;src:url(assets/fonts/12-Inter-400.woff2) format('woff2'),url(12-Inter-400.ttf) format('truetype')}
+@font-face{font-family:'Inter';font-weight:600;font-display:swap;src:url(assets/fonts/13-Inter-600.woff2) format('woff2'),url(13-Inter-600.ttf) format('truetype')}
