@@ -331,8 +331,94 @@ window.Store = (function () {
   const removeExam = (id) => db.remove('exams', id);
   const allProfiles = () => db.select('profiles');
 
+
+  /* ---------- إدارة متقدمة ---------- */
+  function deviceInfo() {
+    try {
+      const ua = navigator.userAgent || '';
+      const mobile = /Mobi|Android|iPhone|iPad|iPod/i.test(ua);
+      const os = /Windows/i.test(ua) ? 'Windows' : /Android/i.test(ua) ? 'Android'
+        : /iPhone|iPad|iPod/i.test(ua) ? 'iOS' : /Mac OS X/i.test(ua) ? 'macOS'
+        : /Linux/i.test(ua) ? 'Linux' : 'أخرى';
+      const br = /Edg\//i.test(ua) ? 'Edge' : /Chrome\//i.test(ua) ? 'Chrome'
+        : /Firefox\//i.test(ua) ? 'Firefox' : /Safari\//i.test(ua) ? 'Safari' : 'متصفح';
+      return (mobile ? 'موبايل' : 'كمبيوتر') + ' · ' + os + ' · ' + br;
+    } catch (e) { return 'غير معروف'; }
+  }
+  async function touch() {
+    if (!cloud || !state.user) return;
+    const now = Date.now();
+    if (state._touched && now - state._touched < 300000) return;
+    state._touched = now;
+    try { await db.update('profiles', state.user.id, { last_seen: new Date().toISOString(), device_info: deviceInfo() }); } catch (e) {}
+  }
+  async function notificationsList() {
+    if (!cloud || !state.user) return [];
+    try {
+      const rows = await db.select('notifications');
+      const me = String(state.user.id);
+      return rows.filter(n => String(n.user_id) === me || n.audience === 'all')
+        .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+    } catch (e) { return []; }
+  }
+  async function markNotificationsRead() {
+    if (!cloud || !state.user) return;
+    const rows = await notificationsList();
+    for (const n of rows) {
+      if (!n.read && String(n.user_id) === String(state.user.id)) {
+        try { await db.update('notifications', n.id, { read: true }); } catch (e) {}
+      }
+    }
+  }
+  async function sendNotification(row) {
+    return db.insert('notifications', Object.assign({ audience: 'user', created_by: state.user && state.user.id }, row));
+  }
+  async function logAdmin(action, target, details) {
+    if (!cloud) return;
+    try {
+      await db.insert('admin_audit', {
+        actor: state.user && state.user.id,
+        actor_email: (state.user && state.user.email) || (state.profile && state.profile.email) || '',
+        actor_role: (state.profile && state.profile.role) || 'staff',
+        action: action, target: target || '', details: details || {}
+      });
+    } catch (e) { console.warn('audit', e); }
+  }
+  async function auditList() {
+    if (!cloud) return [];
+    try { return (await db.select('admin_audit')).sort((a, b) => Number(b.id) - Number(a.id)); } catch (e) { return []; }
+  }
+  async function reportQuestion(question_id, reason) {
+    return db.insert('question_reports', { question_id: question_id, user_id: state.user && state.user.id, reason: reason || '' });
+  }
+  async function reportsList() {
+    if (!cloud) return [];
+    try { return (await db.select('question_reports')).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))); } catch (e) { return []; }
+  }
+  async function updateReport(id, status) { return db.update('question_reports', id, { status: status }); }
+  async function updateStudent(id, patch) { return db.update('profiles', id, patch); }
+  async function examAttempts(examId) {
+    try {
+      const rows = await myResults();
+      return rows.filter(r => String(r.exam_id) === String(examId)).length;
+    } catch (e) { return 0; }
+  }
+  function hasPerm(p) {
+    const pr = state.profile || {};
+    if (pr.role === 'admin') return true;
+    return !!(pr.permissions && pr.permissions[p]);
+  }
+  function isStaff() {
+    const pr = state.profile || {};
+    if (pr.role === 'admin') return true;
+    const perms = pr.permissions || {};
+    return Object.keys(perms).some(k => perms[k]);
+  }
+
   return {
     mode: cloud ? 'cloud' : 'demo', isCloud: cloud, sb,
+    touch, deviceInfo, notificationsList, markNotificationsRead, sendNotification,
+    logAdmin, auditList, reportQuestion, reportsList, updateReport, updateStudent, examAttempts, hasPerm, isStaff,
     init, signIn, signUp, signOut,
     get user() { return state.user; }, get profile() { return state.profile; }, isAdmin,
     loadContent, content, subject, exam, question, questionsOf, chaptersOf, questionsOfChapter, questionsOfSubject,
