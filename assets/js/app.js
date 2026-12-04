@@ -408,16 +408,6 @@
         <div class="timer" id="timer">${icon('clock')}<span class="num" id="tval">--:--:--</span></div>
       </div>
       <div class="exam-wrap">
-        <div class="card tight">
-          <div class="card-h"><h3 style="font-size:13.5px">${icon('layout-grid')} الأسئلة</h3></div>
-          <div class="qnav" id="qnav">${EX.questions.map((q, i) => `<button data-i="${i}" onclick="App.jump(${i})">${i + 1}</button>`).join('')}</div>
-          <div class="legend-list">
-            <span><i class="sw" style="background:var(--green)"></i> تم الإجابة عليه</span>
-            <span><i class="sw" style="background:var(--orange)"></i> حاليًا</span>
-            <span><i class="sw" style="background:var(--panel3);border:1px solid var(--line)"></i> لم يتم الإجابة عليه</span>
-          </div>
-          <div class="xs mut center" style="margin-top:12px">${EX.practice ? 'تدريب — مش هيتسجل في النتائج' : 'التسليم بعد نصف الوقت على الأقل · الإيقاف المؤقت بيحفظ تقدمك 8 ساعات'}</div>
-        </div>
         <div>
           <div class="card qbox" id="qbox"></div>
           <div class="exam-actions">
@@ -426,6 +416,16 @@
             <button class="btn warn-ghost" onclick="App.pauseExam()">${icon('pause')} إيقاف مؤقت</button>
             <button class="btn ghost" id="btnPrev" onclick="App.prev()" disabled>${icon('chevron-right')} السؤال السابق</button>
           </div>
+        </div>
+        <div class="card tight exam-nav-panel">
+          <div class="card-h"><h3 style="font-size:13.5px">${icon('layout-grid')} الأسئلة</h3></div>
+          <div class="qnav" id="qnav">${EX.questions.map((q, i) => `<button data-i="${i}" onclick="App.jump(${i})">${i + 1}</button>`).join('')}</div>
+          <div class="legend-list">
+            <span><i class="sw" style="background:var(--green)"></i> تم الإجابة عليه</span>
+            <span><i class="sw" style="background:var(--orange)"></i> حاليًا</span>
+            <span><i class="sw" style="background:var(--panel3);border:1px solid var(--line)"></i> لم يتم الإجابة عليه</span>
+          </div>
+          <div class="xs mut center" style="margin-top:12px">${EX.practice ? 'تدريب — مش هيتسجل في النتائج' : 'التسليم بعد نصف الوقت على الأقل · الإيقاف المؤقت بيحفظ تقدمك 8 ساعات'}</div>
         </div>
       </div>`;
   }
