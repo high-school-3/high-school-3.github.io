@@ -132,7 +132,7 @@ window.Store = (function () {
         found = await db.insert('profiles', {
           id: state.user.id,
           full_name: (state.user.user_metadata && state.user.user_metadata.full_name) || (state.user.name) || String(state.user.email || '').split('@')[0],
-          role: (CFG.ADMIN_EMAILS || []).includes(String(state.user.email || '').toLowerCase()) ? 'admin' : 'student',
+          role: 'student',
           level: 1, xp: 0
         });
         try { await db.insert('profile_private', { user_id: state.user.id, email: state.user.email }); } catch (e) {}
@@ -394,8 +394,7 @@ window.Store = (function () {
   }
 
 
-  const isAdmin = () => !!(state.profile && state.profile.role === 'admin') ||
-    (!!state.user && (CFG.ADMIN_EMAILS || []).map(e => e.toLowerCase()).includes(String(state.user.email || '').toLowerCase()));
+  const isAdmin = () => !!(state.profile && state.profile.role === 'admin');
 
   /* ---------- admin writes ---------- */
   const addSubject = (row) => db.insert('subjects', row);

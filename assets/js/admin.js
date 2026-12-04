@@ -27,7 +27,7 @@
       <div id="aerr" class="sm" style="color:#f87171;margin-bottom:8px"></div>
       <button class="btn primary" style="width:100%" onclick="A.login()">دخول ${icon('arrow-left')}</button>
       <div class="center sm mut" style="margin-top:14px"><a class="link" href="/">← رجوع للموقع</a></div>
-      <div class="notice" style="margin-top:16px">${icon('info')}<div>${Store.isCloud ? 'سجّل بنفس إيميل حسابك في الموقع، ولازم يكون دوره admin في جدول profiles.' : 'وضع تجريبي: الإيميل الأدمن هو ' + (window.HS3_CONFIG.ADMIN_EMAILS || []).join(', ')}</div></div>
+      <div class="notice" style="margin-top:16px">${icon('info')}<div>سجّل بنفس إيميل حسابك في الموقع، ولازم يكون دوره admin.</div></div>
     </div></div>`;
   }
   function deniedView() {
@@ -469,7 +469,6 @@
           <div class="notice" style="margin-top:12px">${icon('info')}<div>لتفعيل السحابة: املأ SUPABASE_URL و SUPABASE_ANON_KEY في <span class="num">assets/js/config.js</span> ونفّذ ملف <span class="num">supabase/schema.sql</span>.</div></div>
         </div>
         <div class="card"><div class="card-h"><h3>${icon('shield')} صلاحيات</h3></div>
-          <div class="statline"><span>إيميلات الأدمن</span><b class="ltr" style="font-size:11px">${esc((window.HS3_CONFIG.ADMIN_EMAILS || []).join(', '))}</b></div>
           <div class="sm mut" style="margin-top:10px">في وضع Supabase، الدور بيتحدد من عمود role في جدول profiles، وسياسات RLS بتمنع أي طالب من الكتابة في الأسئلة أو الامتحانات.</div>
         </div>
       </div>`;

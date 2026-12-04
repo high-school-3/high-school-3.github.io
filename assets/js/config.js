@@ -7,7 +7,6 @@ window.HS3_CONFIG = {
   APP_NAME: "High School 3",
   SUPABASE_URL: "https://bwbwhhphdhupylewwfab.supabase.co",
   SUPABASE_ANON_KEY: "sb_publishable_J-tx_lqc4-7cdJTCdGb23g_Q4J0XjeY",
-  ADMIN_EMAILS: ["alsydymarbsam@gmail.com"],
   DAILY_CHALLENGE_SIZE: 10,
   DAILY_CHALLENGE_MINUTES: 5,
   AI_ENDPOINT: "https://bwbwhhphdhupylewwfab.supabase.co/functions/v1/ai-tutor"              // رابط Supabase Edge Function للمدرس الذكي (اختياري)
