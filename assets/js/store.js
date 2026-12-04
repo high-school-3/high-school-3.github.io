@@ -451,9 +451,12 @@ window.Store = (function () {
   async function markNotificationsRead() {
     if (!cloud || !state.user) return;
     const rows = await notificationsList();
+    const me = String(state.user.id);
     for (const n of rows) {
-      if (!n.read && String(n.user_id) === String(state.user.id)) {
-        try { await db.update('notifications', n.id, { read: true }); } catch (e) {}
+      const rb = Array.isArray(n.read_by) ? n.read_by.map(String) : [];
+      const already = rb.indexOf(me) >= 0 || (n.read && String(n.user_id) === me);
+      if (!already) {
+        try { await db.update('notifications', n.id, { read_by: rb.concat([state.user.id]) }); } catch (e) {}
       }
     }
   }

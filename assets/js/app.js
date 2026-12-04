@@ -70,15 +70,15 @@
         <div class="tb-user">
           <div class="lvl">${icon('crown')}<span>المستوى ${level}</span></div>
           <div class="xp">${icon('star')}<span class="num">${nf(xp)} XP</span></div>
-          <button class="iconbtn" onclick="App.notify()" aria-label="الإشعارات">${icon('bell')}<span class="dot">3</span></button>
+          <button class="iconbtn" onclick="App.notify()" aria-label="الإشعارات">${icon('bell')}<span class="dot" id="notifDot" style="display:none">0</span></button>
           <button class="iconbtn" onclick="App.toggleTheme()" aria-label="الوضع الليلي">${icon(theme() === 'dark' ? 'sun' : 'moon')}</button>
-          <div class="avatar" onclick="App.go('account')" title="${esc(name)}">${esc(String(name).trim().charAt(0).toUpperCase())}</div>
+          <div class="avatar" onclick="App.go('account')" title="${esc(name)}">${avatarImg(p.avatar_url, Store.user && Store.user.id)}</div>
         </div>
       </header>
       <aside class="sidebar" id="sidebar">
         ${NAV.map(([k, t, ic]) => `<a class="nav ${active === k ? 'on' : ''}" href="#/${k}" onclick="App.closeNav()">${icon(ic)}<span>${t}</span>${k === 'mistakes' ? '<span class="badge-mini">جديد</span>' : ''}</a>`).join('')}
         <button class="side-user" onclick="App.go('settings')" title="إعدادات الحساب">
-          <span class="su-av">${p.avatar_url ? `<img src="${esc(p.avatar_url)}" alt="">` : esc(String(name).trim().charAt(0).toUpperCase())}</span>
+          <span class="su-av">${avatarImg(p.avatar_url, Store.user && Store.user.id)}</span>
           <span class="su-info"><b>${esc(name)}</b><span class="su-handle">@${esc(p.username || 'student')}</span></span>
           ${icon('settings')}
         </button>
@@ -733,7 +733,7 @@
         ontouchstart="App.chatTouchStart(event,'${m.id}')" ontouchend="App.chatTouchEnd()" ontouchmove="App.chatTouchEnd()">
       ${rxBarHtml(m.id)}
       ${grouped ? `<div class="chat-side"><span class="chat-side-time">${time}</span></div>` :
-        `<div class="chat-av" onclick="App.openProfile('${m.user_id}')">${prof.avatar_url ? `<img src="${esc(prof.avatar_url)}" alt="">` : icon('user')}</div>`}
+        `<div class="chat-av" onclick="App.openProfile('${m.user_id}')">${avatarImg(prof.avatar_url, m.user_id)}</div>`}
       <div class="chat-bubble">
         ${grouped ? '' : `<div class="chat-meta">
           <b onclick="App.openProfile('${m.user_id}')">${esc(prof.full_name || 'طالب')}</b>${staff ? '<span class="badge-mini">إدارة</span>' : ''}
@@ -1307,7 +1307,7 @@
       <div class="grid g3">
         <div class="card" style="text-align:center">
           <div class="avatar lg av-pick" style="margin:0 auto 10px" onclick="document.getElementById('avFile').click()" title="تغيير الصورة">
-            ${p.avatar_url ? `<img src="${esc(p.avatar_url)}" alt="" style="width:100%;height:100%;border-radius:50%;object-fit:cover">` : esc(String(p.full_name || 'ط').charAt(0).toUpperCase())}
+            ${avatarImg(p.avatar_url, Store.user && Store.user.id)}
           </div>
           <input type="file" id="avFile" accept="image/*" style="display:none" onchange="App.uploadAvatar(this)">
           <button class="btn sm ghost" onclick="document.getElementById('avFile').click()">${icon('camera')} ${p.avatar_url ? 'تغيير الصورة' : 'إضافة صورة'}</button>
@@ -1586,7 +1586,7 @@
       <div class="pcover" ${pr.cover_url ? `style="background-image:url('${esc(pr.cover_url)}')"` : ''}></div>
       <div style="padding:0 20px 20px;text-align:center">
         <div class="avatar lg" style="margin:-36px auto 8px;border:3px solid var(--panel)">
-          ${pr.avatar_url ? `<img src="${esc(pr.avatar_url)}" style="width:100%;height:100%;border-radius:50%;object-fit:cover">` : esc(String(pr.full_name || 'ط').charAt(0))}</div>
+          ${avatarImg(pr.avatar_url, pr.id)}</div>
         <h3>${esc(pr.display_name || pr.full_name || 'طالب')} ${pr.verified ? `<span class="vbadge" title="حساب موثّق">${icon('check-circle-2')}</span>` : ''}</h3>
         <div class="sm mut ltr">@${esc(pr.username || '')}</div>
         ${pr.role && pr.role !== 'student' ? '<span class="badge-mini">إدارة</span>' : ''}
@@ -1728,9 +1728,7 @@
     el.innerHTML = `<div class="modal" style="max-width:380px;text-align:center">
       <div class="row sp" style="margin-bottom:6px"><span></span>
         <button class="iconbtn" onclick="this.closest('.modal-bg').remove()">${icon('x')}</button></div>
-      <div class="avatar lg" style="margin:0 auto 10px;overflow:hidden">${p.avatar_url
-        ? `<img src="${esc(p.avatar_url)}" alt="" style="width:100%;height:100%;object-fit:cover">`
-        : esc(String(p.full_name || 'ط').charAt(0).toUpperCase())}</div>
+      <div class="avatar lg" style="margin:0 auto 10px;overflow:hidden">${avatarImg(p.avatar_url, p.id)}</div>
       <h3>${esc(p.full_name || 'طالب')}</h3>
       <div class="row" style="justify-content:center;gap:8px;margin-top:6px">
         <span class="chip on">${icon('crown')} المستوى ${p.level || 1}</span>
@@ -1889,6 +1887,23 @@
   }
 
   /* ---------- modals / toast ---------- */
+  function avatarImg(url, uid) {
+    if (url) return `<img src="${esc(url)}" alt="" style="width:100%;height:100%;object-fit:cover;display:block">`;
+    let h = 0; const s = String(uid || 'student');
+    for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+    return `<img src="assets/img/avatars/a${(h % 8) + 1}.svg" alt="" style="width:100%;height:100%;object-fit:cover;display:block">`;
+  }
+  async function updateNotifDot() {
+    const d = document.getElementById('notifDot');
+    if (!d || !Store.user || !Store.isCloud) return;
+    try {
+      const rows = await Store.notificationsList();
+      const me = String(Store.user.id);
+      const n = rows.filter(r => !(Array.isArray(r.read_by) && r.read_by.some(u => String(u) === me)) && !(r.read && String(r.user_id) === me)).length;
+      d.style.display = n ? '' : 'none';
+      d.textContent = n > 99 ? '99+' : String(n);
+    } catch (e) {}
+  }
   function toast(msg) {
     const d = document.createElement('div'); d.className = 'toast'; d.textContent = msg;
     document.body.appendChild(d); setTimeout(() => d.remove(), 2600);
@@ -2010,6 +2025,7 @@
     const navKey = r.name === 'exam' ? 'exams' : r.name === 'result' ? 'exams' : r.name;
     document.body.innerHTML = shell(navKey, content);
     paint();
+    updateNotifDot();
     if (my !== renderSeq) return;
     // charts
     if (r.name === 'home') {
