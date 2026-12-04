@@ -578,7 +578,7 @@ canvas{max-width:100%}
 .chat-ctxrx button{background:none;border:0;font-size:16px;cursor:pointer;padding:2px 5px;border-radius:8px}
 .chat-ctxrx button:hover{background:var(--panel2);transform:scale(1.2)}
 body.chat-focus .shell{grid-template-columns:1fr}
-body.chat-focus .topbar,body.chat-focus .sidebar,body.chat-focus .foot{display:none}
+body.chat-focus .topbar,body.chat-focus .sidebar,body.chat-focus .foot,body.chat-focus .mobnav{display:none}
 body.chat-focus .main{grid-column:1;padding:0;max-width:none}
 body.chat-focus .phead{display:none}
 body.chat-focus .chat-shell{display:flex;gap:0;align-items:stretch;height:100dvh}
