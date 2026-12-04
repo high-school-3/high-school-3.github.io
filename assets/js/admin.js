@@ -51,54 +51,162 @@
     ['audit', 'سجل العمليات', 'history'],
     ['settings', 'الإعدادات', 'settings']
   ];
+  const GROUPS = [
+    ['الرئيسية', ['overview']],
+    ['إدارة الطلاب', ['students', 'staff']],
+    ['المحتوى', ['subjects', 'questions', 'exams']],
+    ['المتابعة', ['reports', 'audit']],
+    ['النظام', ['settings']]
+  ];
   function shell(content) {
     const p = Store.profile || {};
+    const tabOf = (k) => TABS.find(t => t[0] === k) || [k, k, 'circle'];
     return `<div class="adm-shell">
       <header class="adm-top">
         <div class="brand"><span class="cap">${icon('shield-check')}</span><div>لوحة التحكم<small>High School 3 Admin</small></div></div>
-        <span class="badge ${Store.isCloud ? 'g' : ''}" style="margin-inline-start:14px">${Store.isCloud ? 'سحابي' : 'تجريبي'}</span>
-        <div class="tb-user">
+        <div class="tb-right">
+          <span class="chip-live">${icon('database')} ${Store.isCloud ? 'متصل بـ Supabase' : 'وضع تجريبي'}</span>
           <a class="btn sm ghost" href="/">${icon('external-link')} الموقع</a>
-          <div class="avatar" title="${esc(p.full_name || '')}">${esc(String(p.full_name || 'A').charAt(0).toUpperCase())}</div>
+          <div class="tb-user">
+            <div class="ta-r"><b>${esc(p.full_name || 'أدمن')}</b><small>${esc(roleLabel(p.role))}</small></div>
+            <div class="avatar" title="${esc(p.full_name || '')}">${esc(String(p.full_name || 'A').charAt(0).toUpperCase())}</div>
+          </div>
           <button class="iconbtn" onclick="A.logout()" title="خروج">${icon('log-out')}</button>
         </div>
       </header>
       <aside class="adm-side">
-        ${TABS.map(([k, t, ic]) => `<a class="nav ${TAB === k ? 'on' : ''}" onclick="A.tab('${k}')">${icon(ic)}<span>${t}</span></a>`).join('')}
+        ${GROUPS.map(([g, keys]) => `<div class="side-h">${g}</div>` + keys.map(k => { const t3 = tabOf(k); return `<a class="nav ${TAB === t3[0] ? 'on' : ''}" onclick="A.tab('${t3[0]}')">${icon(t3[2])}<span>${t3[1]}</span></a>`; }).join('')).join('')}
       </aside>
       <main class="adm-main">${content}</main>
     </div>`;
   }
+  function roleLabel(r) {
+    return ({ admin: 'مدير المنصة', content: 'مدير محتوى', exams: 'مشرف امتحانات', support: 'دعم فني', student: 'طالب' })[r] || 'عضو';
+  }
+  function ago(ts) {
+    if (!ts) return '—';
+    const d = (Date.now() - new Date(ts).getTime()) / 1000;
+    if (d < 90) return 'الآن';
+    if (d < 3600) return `منذ ${Math.round(d / 60)} دقيقة`;
+    if (d < 86400) return `منذ ${Math.round(d / 3600)} ساعة`;
+    if (d < 172800) return 'أمس';
+    return new Date(ts).toLocaleDateString('ar-EG');
+  }
+  function devShort(t) {
+    if (!t) return '—';
+    const v = String(t);
+    const os = /Windows/i.test(v) ? 'Windows' : /Android/i.test(v) ? 'Android' : /iPhone|iPad|iOS/i.test(v) ? 'iOS' : /Mac/i.test(v) ? 'macOS' : /Linux/i.test(v) ? 'Linux' : '';
+    const br = /Chrome/i.test(v) ? 'Chrome' : /Safari/i.test(v) ? 'Safari' : /Firefox/i.test(v) ? 'Firefox' : /Edge/i.test(v) ? 'Edge' : '';
+    return [os, br].filter(Boolean).join(' · ') || v.slice(0, 24);
+  }
+  function devIcon(t) {
+    const v = String(t || '');
+    if (/iPhone|iPad|iOS/i.test(v)) return 'smartphone';
+    if (/Android/i.test(v)) return 'tablet-smartphone';
+    return 'monitor';
+  }
 
-  /* ---------- views ---------- */
   async function vOverview() {
-    const [profs, results, qs, exs, subs] = await Promise.all([
-      Store.allProfiles(), Store.allResults(), Store.loadContent().then(c => c.questions), Store.loadContent().then(c => c.exams), Store.loadContent().then(c => c.subjects)
+    const [profs, results, content, audit] = await Promise.all([
+      Store.allProfiles(), Store.allResults(), Store.loadContent(), Store.auditList().catch(() => [])
     ]);
-    const avg = results.length ? Math.round(results.reduce((a, r) => a + Number(r.percent || 0), 0) / results.length) : 0;
-    return `<div class="phead"><h2>${icon('layout-dashboard')} نظرة عامة</h2><div class="sub">ملخص سريع لحالة المنصة</div></div>
-      <div class="grid g4" style="margin-bottom:14px">
-        <div class="card"><div class="sm mut">الطلاب</div><b style="font-size:26px" class="num">${nf(profs.length)}</b></div>
-        <div class="card"><div class="sm mut">الأسئلة</div><b style="font-size:26px" class="num">${nf(qs.length)}</b></div>
-        <div class="card"><div class="sm mut">الامتحانات</div><b style="font-size:26px" class="num">${nf(exs.length)}</b></div>
-        <div class="card"><div class="sm mut">متوسط النتائج</div><b style="font-size:26px" class="num">${avg}%</b></div>
-      </div>
-      <div class="grid g2">
-        <div class="card"><div class="card-h"><h3>${icon('history')} آخر النتائج</h3><span class="link" onclick="A.tab('students')">الكل</span></div>
-          ${results.length ? `<table class="tbl"><thead><tr><th>الطالب</th><th>الامتحان</th><th>النتيجة</th></tr></thead><tbody>
-            ${results.slice(0, 8).map(r => {
-              const p = profs.find(x => String(x.id) === String(r.user_id)) || {};
-              return `<tr><td>${esc(p.full_name || 'طالب')}</td><td>${esc(r.title || r.exam_id)}</td><td><b>${r.percent}%</b></td></tr>`;
-            }).join('')}</tbody></table>` : '<div class="empty">مفيش نتائج لسه</div>'}
+    const students = profs.filter(p => !p.role || p.role === 'student');
+    const staff = profs.filter(p => p.role && p.role !== 'student');
+    const qs = content.questions || [], exs = content.exams || [], subs = content.subjects || [];
+    const avg = results.length ? Math.round(results.reduce((a, r) => a + Number(r.percent || 0), 0) / results.length) : null;
+    const day = 864e5, now = Date.now();
+    const active24 = students.filter(p => p.last_seen && now - new Date(p.last_seen).getTime() < day).length;
+
+    const days = [], counts = [];
+    for (let i = 29; i >= 0; i--) {
+      const d = new Date(now - i * day);
+      const key = d.toISOString().slice(0, 10);
+      days.push(d.toLocaleDateString('ar-EG', { day: 'numeric', month: 'numeric' }));
+      counts.push(profs.filter(p => String(p.created_at || '').slice(0, 10) === key).length);
+    }
+    const newMonth = counts.reduce((a, b) => a + b, 0);
+    const bySubject = subs.map(s2 => ({ name: s2.name, n: qs.filter(q => String(q.subject_id) === String(s2.id)).length }));
+    window.__ov = { days, counts, bySubject };
+
+    const kpi = (ic, label, val, foot, tone) => `<div class="card kpi-card">
+      <div class="kpi"><div style="min-width:0">
+        <div class="kpi-lbl">${label}</div>
+        <div class="kpi-val num">${val}</div>
+        <div class="kpi-foot ${tone || 'mut'}">${foot}</div>
+      </div><div class="kpi-ic ${tone || ''}">${icon(ic)}</div></div>
+    </div>`;
+
+    const feed = (audit || []).slice(0, 5);
+    const recent = [...students].sort((a, b) => new Date(b.last_seen || b.created_at || 0) - new Date(a.last_seen || a.created_at || 0)).slice(0, 6);
+    const me = Store.profile || {};
+
+    return `<div class="ov-hero card">
+        <div class="avatar lg">${esc(String(me.full_name || 'A').charAt(0).toUpperCase())}</div>
+        <div style="flex:1;min-width:180px">
+          <div class="sm mut">لوحة التحكم الرئيسية</div>
+          <h2 style="font-size:20px;margin:2px 0 4px">أهلاً، ${esc(me.full_name || 'أدمن')}</h2>
+          <div class="xs mut">${esc(roleLabel(me.role))} · آخر دخول: ${me.last_seen ? new Date(me.last_seen).toLocaleString('ar-EG') : 'الآن'}</div>
         </div>
-        <div class="card"><div class="card-h"><h3>${icon('zap')} إجراءات سريعة</h3></div>
-          <div class="grid g2" style="gap:10px">
-            <button class="btn ghost" onclick="A.tab('questions');setTimeout(()=>A.qModal(),300)">${icon('plus')} سؤال جديد</button>
-            <button class="btn ghost" onclick="A.tab('exams');setTimeout(()=>A.exModal(),300)">${icon('plus')} امتحان جديد</button>
-            <button class="btn ghost" onclick="A.tab('subjects')">${icon('layers')} إدارة المواد</button>
-            <button class="btn ghost" onclick="A.tab('students')">${icon('users')} الطلاب</button>
+        <div class="row wrap" style="gap:8px">
+          <button class="btn sm ghost" onclick="A.tab('questions');setTimeout(()=>A.qModal(),250)">${icon('plus')} سؤال</button>
+          <button class="btn sm ghost" onclick="A.tab('exams');setTimeout(()=>A.exModal(),250)">${icon('plus')} امتحان</button>
+          <button class="btn sm ghost" onclick="A.tab('students')">${icon('users')} الطلاب</button>
+        </div>
+      </div>
+
+      <div class="grid g4" style="margin:14px 0">
+        ${kpi('users', 'الطلاب', nf(students.length), newMonth ? '+' + nf(newMonth) + ' في آخر 30 يوم' : 'مفيش تسجيلات جديدة في 30 يوم', '')}
+        ${kpi('activity', 'نشط آخر 24 ساعة', nf(active24), active24 ? 'دخلوا الموقع النهاردة' : 'محدش دخل آخر 24 ساعة', active24 ? 'ok' : '')}
+        ${kpi('check-circle-2', 'امتحانات مكتملة', nf(results.length), results.length ? 'متوسط ' + avg + '%' : 'مفيش نتائج مسجلة', '')}
+        ${kpi('library-big', 'أسئلة البنك', nf(qs.length), nf(exs.length) + ' امتحان · ' + nf(staff.length) + ' عضو فريق', '')}
+      </div>
+
+      <div class="ov-charts">
+        <div class="card">
+          <div class="card-h"><h3>${icon('trending-up')} التسجيلات آخر 30 يوم</h3><span class="xs mut">إجمالي ${nf(newMonth)}</span></div>
+          <div class="chart-box"><canvas id="ovLine"></canvas></div>
+          ${newMonth === 0 ? '<div class="xs mut center" style="margin-top:6px">مفيش تسجيلات جديدة في آخر 30 يوم — الرسم بيوضح الأيام الفاضية.</div>' : ''}
+        </div>
+        <div class="card">
+          <div class="card-h"><h3>${icon('pie-chart')} توزيع الأسئلة على المواد</h3></div>
+          <div class="donut-wrap"><canvas id="ovDonut"></canvas>
+            <div class="donut-mid"><div class="center"><div class="num" style="font-size:24px;font-weight:800">${nf(qs.length)}</div><div class="xs mut">سؤال</div></div></div>
           </div>
-          <div class="notice" style="margin-top:14px">${icon('info')}<div>${Store.isCloud ? 'كل التعديلات بتتحفظ في Supabase وتظهر لكل الطلاب.' : 'التعديلات محفوظة على المتصفح ده فقط (وضع تجريبي).'}</div></div>
+          <div class="row wrap" style="gap:10px;margin-top:10px;justify-content:center">
+            ${bySubject.map((b, i) => `<span class="xs mut"><span class="dot" style="background:${['#ff7a18', '#3b82f6', '#a855f7', '#22c55e', '#14b8a6'][i % 5]}"></span> ${esc(b.name)} ${nf(b.n)}</span>`).join('')}
+          </div>
+        </div>
+      </div>
+
+      <div class="ov-charts" style="margin-top:14px">
+        <div class="card">
+          <div class="card-h"><h3>${icon('users')} آخر الطلاب نشاطاً</h3><span class="link" onclick="A.tab('students')">الكل</span></div>
+          ${recent.length ? `<table class="tbl"><thead><tr><th>الطالب</th><th>الإيميل</th><th>الجهاز</th><th>آخر ظهور</th><th>الحالة</th><th></th></tr></thead><tbody>
+            ${recent.map(p => `<tr>
+              <td><div class="stu-cell"><div class="av-sm">${esc(String(p.full_name || 'ط').charAt(0))}</div><div><b>${esc(p.full_name || 'طالب')}</b><div class="xs mut ltr">${esc(String(p.id).slice(0, 8))}</div></div></div></td>
+              <td class="xs ltr">${esc(p.email || '—')}</td>
+              <td class="xs"><span class="row" style="gap:5px">${icon(devIcon(p.device_info))} ${esc(devShort(p.device_info))}</span></td>
+              <td class="xs">${ago(p.last_seen)}</td>
+              <td><span class="badge ${p.blocked ? 'r' : (p.suspended_until && new Date(p.suspended_until) > new Date()) ? 'p' : 'g'}">${p.blocked ? 'محظور' : (p.suspended_until && new Date(p.suspended_until) > new Date()) ? 'موقوف' : 'نشط'}</span></td>
+              <td><button class="btn sm ghost" onclick="A.tab('students');setTimeout(()=>A.student('${p.id}'),300)">ملف</button></td>
+            </tr>`).join('')}</tbody></table>` : '<div class="empty">مفيش طلاب مسجلين لسه</div>'}
+        </div>
+        <div class="card">
+          <div class="card-h"><h3>${icon('history')} آخر عمليات الإدارة</h3><span class="link" onclick="A.tab('audit')">الكل</span></div>
+          ${feed.length ? `<div class="feed">${feed.map(a => `<div class="feed-it">
+              <div class="feed-ic">${icon('activity')}</div>
+              <div style="flex:1;min-width:0"><div class="feed-t">${esc(a.action)}</div>
+              <div class="feed-s">${esc(a.actor_email || '')} · ${new Date(a.created_at).toLocaleString('ar-EG')}</div></div>
+            </div>`).join('')}</div>` : '<div class="empty">مفيش عمليات إدارية مسجلة بعد. أي تعديل من اللوحة هيتسجل هنا.</div>'}
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:14px">
+        <div class="card-h"><h3>${icon('server')} حالة النظام</h3><span class="badge g">بيانات حقيقية</span></div>
+        <div class="grid g3">
+          <div class="sys-row"><div class="sys-ic ok">${icon('database')}</div><div><b>قاعدة البيانات</b><div class="xs mut">${Store.isCloud ? 'Supabase متصل — القراءة والكتابة شغالين' : 'وضع تجريبي محلي'}</div></div></div>
+          <div class="sys-row"><div class="sys-ic">${icon('hard-drive')}</div><div><b>النسخ الاحتياطي التلقائي</b><div class="xs mut">مش متاح على خطة Supabase الحالية — التصدير يدوي من المشروع</div></div></div>
+          <div class="sys-row"><div class="sys-ic">${icon('cpu')}</div><div><b>موارد السيرفر (CPU / ذاكرة / تخزين)</b><div class="xs mut">مش بنعرضها: الموقع على GitHub Pages ومفيش سيرفر خاص بينا نقيس عليه</div></div></div>
         </div>
       </div>`;
   }
@@ -563,6 +671,46 @@
     try { content = await (views[TAB] || vOverview)(); } catch (e) { content = `<div class="card"><div class="empty">خطأ: ${esc(e.message)}</div></div>`; }
     document.body.innerHTML = shell(content);
     paint();
+    if (TAB === 'overview') drawOverview();
+  }
+
+  let OVCHARTS = [];
+  function drawOverview() {
+    if (!window.Chart || !window.__ov) return;
+    OVCHARTS.forEach(c => { try { c.destroy(); } catch (e) {} }); OVCHARTS = [];
+    const cs = getComputedStyle(document.documentElement);
+    const line = cs.getPropertyValue('--line').trim() || 'rgba(255,255,255,.08)';
+    const mut = cs.getPropertyValue('--mut').trim() || '#8b8b9e';
+    const fnt = { size: 11 };
+    Chart.defaults.font.family = 'inherit';
+    Chart.defaults.color = mut;
+
+    const c1 = document.getElementById('ovLine');
+    if (c1) {
+      const g = c1.getContext('2d').createLinearGradient(0, 0, 0, 240);
+      g.addColorStop(0, 'rgba(255,122,24,.35)'); g.addColorStop(1, 'rgba(255,122,24,0)');
+      OVCHARTS.push(new Chart(c1, {
+        type: 'line',
+        data: { labels: window.__ov.days, datasets: [{ data: window.__ov.counts, borderColor: '#ff7a18', backgroundColor: g, fill: true, tension: .38, borderWidth: 2.5, pointRadius: 0, pointHoverRadius: 4 }] },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { display: false }, tooltip: { rtl: true, callbacks: { label: (c) => ' ' + c.parsed.y + ' تسجيل' } } },
+          scales: {
+            x: { grid: { display: false }, ticks: { font: fnt, maxTicksLimit: 6 } },
+            y: { beginAtZero: true, grid: { color: line }, border: { display: false }, ticks: { font: fnt, precision: 0, maxTicksLimit: 4 } }
+          }
+        }
+      }));
+    }
+    const c2 = document.getElementById('ovDonut');
+    if (c2) {
+      const bs = window.__ov.bySubject.filter(b => b.n > 0);
+      OVCHARTS.push(new Chart(c2, {
+        type: 'doughnut',
+        data: { labels: bs.map(b => b.name), datasets: [{ data: bs.map(b => b.n), backgroundColor: ['#ff7a18', '#3b82f6', '#a855f7', '#22c55e', '#14b8a6', '#ec4899'], borderWidth: 0, hoverOffset: 6 }] },
+        options: { responsive: true, maintainAspectRatio: false, cutout: '66%', plugins: { legend: { display: false }, tooltip: { rtl: true, callbacks: { label: (c) => ' ' + c.label + ': ' + c.parsed + ' سؤال' } } } }
+      }));
+    }
   }
 
   (async function boot() {
