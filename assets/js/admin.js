@@ -182,7 +182,7 @@
       <div class="ov-charts" style="margin-top:14px">
         <div class="card">
           <div class="card-h"><h3>${icon('users')} آخر الطلاب نشاطاً</h3><span class="link" onclick="A.tab('students')">الكل</span></div>
-          ${recent.length ? `<table class="tbl"><thead><tr><th>الطالب</th><th>الإيميل</th><th>الموبايل</th><th>الجهاز</th><th>آخر ظهور</th><th>الحالة</th><th></th></tr></thead><tbody>
+          ${recent.length ? `<table class="tbl"><thead><tr><th>الطالب</th><th>الإيميل</th><th>الجهاز</th><th>آخر ظهور</th><th>الحالة</th><th></th></tr></thead><tbody>
             ${recent.map(p => `<tr>
               <td><div class="stu-cell"><div class="av-sm">${esc(String(p.full_name || 'ط').charAt(0))}</div><div><b>${esc(p.full_name || 'طالب')}</b><div class="xs mut ltr">${esc(String(p.id).slice(0, 8))}</div></div></div></td>
               <td class="xs ltr">${esc(p.email || '—')}</td>
@@ -338,7 +338,7 @@
           <button class="btn sm ghost" onclick="A.exportCsv()">${icon('download')} تصدير Excel (CSV)</button>
         </div>
       </div>
-      <div class="card"><table class="tbl"><thead><tr><th>الطالب</th><th>الإيميل</th><th>الجهاز</th><th>آخر ظهور</th><th>الحالة</th><th>امتحانات</th><th>المتوسط</th><th>XP</th><th></th></tr></thead>
+      <div class="card"><table class="tbl"><thead><tr><th>الطالب</th><th>الإيميل</th><th>الموبايل</th><th>الجهاز</th><th>آخر ظهور</th><th>الحالة</th><th>امتحانات</th><th>المتوسط</th><th>XP</th><th></th></tr></thead>
         <tbody>${rows || '<tr><td colspan="10" class="empty">مفيش نتايج</td></tr>'}</tbody></table></div>`;
   }
 
