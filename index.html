@@ -15,12 +15,18 @@
 <link rel="preconnect" href="https://bwbwhhphdhupylewwfab.supabase.co" crossorigin>
 <link rel="preload" href="assets/fonts/8-Cairo-400.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="assets/fonts/10-Cairo-700.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/js/bundle-a.js?v=20261204f" as="script">
+<link rel="preload" href="assets/js/bundle-b.js?v=20261204f" as="script">
+<link rel="preload" href="assets/js/bundle-c.js?v=20261204f" as="script">
 <link rel="stylesheet" href="fonts.css?v=20261204f">
 <link rel="stylesheet" href="assets/css/app.min.css?v=20261204f">
 <script>try{document.documentElement.dataset.theme=localStorage.getItem('hs3:theme')||'dark'}catch(e){}</script>
 </head>
 <body>
 <noscript><div style="padding:40px;text-align:center;font-family:sans-serif">لازم تفعّل JavaScript لتشغيل المنصة.</div></noscript>
+<div id="bootSplash" dir="rtl" style="position:fixed;inset:0;z-index:9000;background:#08080c;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;font-family:Cairo,Tahoma,sans-serif;color:#e8e8ea"><div style="width:54px;height:54px;border-radius:16px;background:linear-gradient(135deg,#ff7a18,#ffa03a);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:22px;color:#fff">H3</div><div style="font-size:15px;font-weight:700">High School 3</div><div style="width:120px;height:4px;border-radius:4px;background:#1c1f26;overflow:hidden"><div style="width:40%;height:100%;background:#ff7a18;border-radius:4px;animation:h3s 1.1s ease-in-out infinite alternate"></div></div><div style="font-size:12px;color:#8a8f98">بيتحمّل...</div></div>
+<style>@keyframes h3s{from{margin-right:0}to{margin-right:60%}}</style>
+<script>window.__V="20261204f";(function(){try{fetch("version.json?c="+Date.now(),{cache:"no-store"}).then(function(r){return r.json()}).then(function(j){window.__LV=j.v;if(j.v&&j.v!==window.__V&&!/[?&]r=/.test(location.search)){try{navigator.serviceWorker&&navigator.serviceWorker.getRegistrations().then(function(r){r.forEach(function(x){x.unregister()})});caches&&caches.keys().then(function(k){k.forEach(function(x){caches.delete(x)})})}catch(e){}setTimeout(function(){location.replace(location.pathname+"?r="+Date.now())},300)}}).catch(function(){})}catch(e){}})();</script>
 <script>
 /* تشخيص ظاهر على الشاشة: لو الموقع اتأخر أكتر من 5 ثواني بيظهر لوح فيه إيه اللي واقف — صوّره وابعته */
 (function(){
@@ -34,7 +40,7 @@
     var sc=['config','data','supabase','store','icons','app'].map(function(n){return n+':'+(n==='config'?!!window.HS3_CONFIG:n==='data'?!!window.HS3_DATA:n==='supabase'?!!window.supabase:n==='store'?!!window.Store:n==='icons'?!!window.lucide:!!window.App?'ok':'—').toString().replace('true','ok').replace('false','—');}).join('  ');
     var pend=[];try{var p=window.HS3Diag&&window.HS3Diag.pending;if(p)Object.keys(p).forEach(function(k){pend.push(p[k].path+' ('+Math.round((performance.now()-p[k].t0)/1000)+'ث)');});}catch(e){}
     var cfg=window.HS3_CONFIG||{};
-    return ['⏱ '+sec+' ثانية من فتح الصفحة','الملفات: '+sc,fails.length?'⚠ ملفات فشلت: '+fails.slice(0,4).join(', '):'','الصفحة نفسها (github.io): '+(net.self||'بيتفحص...'),'سيرفر البيانات (supabase.co): '+(net.sb||'بيتفحص...'),pend.length?'طلبات واقفة: '+pend.slice(0,4).join(' | '):'','الشبكة: '+((navigator.connection&&(navigator.connection.effectiveType+' / '+navigator.connection.rtt+'ms'))||'—')+(navigator.onLine===false?' — أوفلاين!':''),'المتصفح: '+navigator.userAgent.slice(0,60)].filter(Boolean);
+    return ['⏱ '+sec+' ثانية من فتح الصفحة','الملفات: '+sc,(window.__LV&&window.__LV!==window.__V?'⚠ النسخة المحمّلة ('+window.__V+') أقدم من الموقع ('+window.__LV+') — اضغط إعادة ضبط':'نسخة الصفحة: '+window.__V),fails.length?'⚠ ملفات فشلت: '+fails.slice(0,4).join(', '):'','الصفحة نفسها (github.io): '+(net.self||'بيتفحص...'),'سيرفر البيانات (supabase.co): '+(net.sb||'بيتفحص...'),pend.length?'طلبات واقفة: '+pend.slice(0,4).join(' | '):'','الشبكة: '+((navigator.connection&&(navigator.connection.effectiveType+' / '+navigator.connection.rtt+'ms'))||'—')+(navigator.onLine===false?' — أوفلاين!':''),'المتصفح: '+navigator.userAgent.slice(0,60)].filter(Boolean);
   }
   function show(){
     if(done||ready())return;
@@ -44,10 +50,10 @@
       ping('./favicon.svg?d='+Date.now(),'self');
       var cfg=window.HS3_CONFIG;if(cfg&&cfg.SUPABASE_URL)ping(cfg.SUPABASE_URL+'/auth/v1/health','sb',{headers:{apikey:cfg.SUPABASE_ANON_KEY}});else net.sb='لسه الإعدادات ما اتحمّلتش';
     }
-    box.innerHTML='<b style="color:#ff9d2e">الموقع بيتحمّل أبطأ من المعتاد — ده تقرير حالة (صوّر الشاشة وابعته)</b><div style="white-space:pre-wrap;direction:rtl">'+lines().map(function(x){return x.replace(/</g,'&lt;');}).join('\n')+'</div><div style="margin-top:8px"><button onclick="location.reload()" style="background:#ff7a18;color:#fff;border:0;border-radius:8px;padding:6px 14px;font:inherit;cursor:pointer">إعادة المحاولة</button></div>';
+    box.innerHTML='<b style="color:#ff9d2e">الموقع بيتحمّل أبطأ من المعتاد — ده تقرير حالة (صوّر الشاشة وابعته)</b><div style="white-space:pre-wrap;direction:rtl">'+lines().map(function(x){return x.replace(/</g,'&lt;');}).join('\n')+'</div><div style="margin-top:8px"><button onclick="location.reload()" style="background:#ff7a18;color:#fff;border:0;border-radius:8px;padding:6px 14px;font:inherit;cursor:pointer">إعادة المحاولة</button> <button onclick="location.replace(location.pathname+\'?nosw=1&r=\'+Date.now())" style="background:#222;color:#fff;border:1px solid #ff7a18;border-radius:8px;padding:6px 14px;font:inherit;cursor:pointer">إعادة ضبط الكاش</button></div>';
   }
-  function tick(){if(ready()){done=true;if(box)box.remove();return;}if(Date.now()-T0>5000)show();setTimeout(tick,1000);}
-  setTimeout(tick,1000);
+  function tick(){if(ready()){done=true;if(box)box.remove();var sp=document.getElementById('bootSplash');if(sp)sp.remove();return;}if(Date.now()-T0>5000)show();setTimeout(tick,400);}
+  setTimeout(tick,400);
 })();
 </script>
 <script src="assets/js/bundle-a.js?v=20261204f"></script><script src="assets/js/bundle-b.js?v=20261204f"></script><script src="assets/js/bundle-c.js?v=20261204f"></script>
