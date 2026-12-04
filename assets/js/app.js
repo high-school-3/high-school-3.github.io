@@ -99,7 +99,20 @@
     </nav>`;
   }
 
-  /* ---------- charts ---------- */
+  /* ---------- charts (lazy) ---------- */
+  const CHARTLIB = { loaded: false, loading: null };
+  function loadChart() {
+    if (CHARTLIB.loaded) return Promise.resolve();
+    if (CHARTLIB.loading) return CHARTLIB.loading;
+    CHARTLIB.loading = new Promise((res, rej) => {
+      const sc = document.createElement('script');
+      sc.src = 'assets/vendor/chart.umd.js?v=1';
+      sc.onload = () => { CHARTLIB.loaded = true; res(); };
+      sc.onerror = () => { CHARTLIB.loading = null; rej(new Error('chart lib failed')); };
+      document.head.appendChild(sc);
+    });
+    return CHARTLIB.loading;
+  }
   function lineChart(id, labels, data, opts) {
     const el = document.getElementById(id); if (!el || !window.Chart) return;
     if (charts[id]) charts[id].destroy();
@@ -939,7 +952,11 @@
         CHAT.msgs = CHAT.msgs.filter(x => String(x.id) !== String(id));
         if (CHAT.msgs.length !== n) paintChat(false);
       })
-      .subscribe();
+      .subscribe((status) => {
+        if ((status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') && route().name === 'chat') {
+          setTimeout(() => { if (route().name === 'chat') chatSubscribe(); }, 3000);
+        }
+      });
     CHAT.sub = sub;
     const tc = Store.sb.channel('chat-typing-' + CHAT.active);
     tc.on('broadcast', { event: 'typing' }, (p) => {
@@ -2137,17 +2154,20 @@
     if (my !== renderSeq) return;                 // stale render: drop it
     const navKey = r.name === 'exam' ? 'exams' : r.name === 'result' ? 'exams' : r.name;
     document.body.innerHTML = shell(navKey, content);
+    document.body.classList.toggle('no-copy', !(Store.isAdmin && Store.isAdmin()));
     paint();
     updateNotifDot();
     if (my !== renderSeq) return;
     // charts
     if (r.name === 'home') {
       const res = await Store.myResults();
+      await loadChart().catch(() => {});
       const pts = res.slice(0, 7).reverse();
       lineChart('homeChart', pts.length ? pts.map(x => new Date(x.created_at).getDate() + '/' + (new Date(x.created_at).getMonth() + 1)) : ['—'], pts.length ? pts.map(x => Number(x.percent || 0)) : [0]);
     }
     if (r.name === 'analysis') {
       const res = await Store.myResults();
+      await loadChart().catch(() => {});
       const pts = res.slice(0, 10).reverse();
       lineChart('anChart', pts.length ? pts.map(x => new Date(x.created_at).getDate() + '/' + (new Date(x.created_at).getMonth() + 1)) : ['—'], pts.length ? pts.map(x => Number(x.percent || 0)) : [0]);
     }
@@ -2415,17 +2435,78 @@
   };
   window.App = App;
 
+  let notifSub = null;
+  function notifSubscribe() {
+    if (!Store.isCloud || !Store.sb || !Store.user || notifSub) return;
+    notifSub = Store.sb.channel('notif-' + Store.user.id)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: 'user_id=eq.' + Store.user.id }, (p) => {
+        updateNotifDot();
+        const n = p.new || {};
+        if (n.title) toast('🔔 ' + String(n.title).slice(0, 60));
+      })
+      .subscribe((status) => {
+        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') { notifSub = null; }
+      });
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return;
+    updateNotifDot();
+    if (route().name === 'chat') { chatPoll(); chatSubscribe(); }
+  });
+  window.addEventListener('online', () => {
+    updateNotifDot();
+    if (route().name === 'chat') { chatPoll(); chatSubscribe(); }
+  });
+
+  let antiCopyWired = false;
+  function wireAntiCopy() {
+    if (antiCopyWired) return;
+    antiCopyWired = true;
+    const allow = (e) => !!(e.target && e.target.closest && e.target.closest('input,textarea,[contenteditable="true"],.chat-msg,.chat-input-row,.chat-ctxmenu'));
+    const guard = (e) => {
+      if (Store.isAdmin && Store.isAdmin()) return;
+      if (allow(e)) return;
+      e.preventDefault();
+    };
+    ['copy', 'cut', 'contextmenu', 'dragstart', 'selectstart'].forEach(ev => document.addEventListener(ev, guard, true));
+  }
+
+  const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('boot-timeout')), ms))]);
+  function showBootFallback(slow) {
+    let d = document.getElementById('bootFallback');
+    if (!d) {
+      d = document.createElement('div');
+      d.id = 'bootFallback';
+      d.innerHTML = '<div style="text-align:center"><div class="boot-spin"></div><div class="boot-msg" id="bootMsg">بيحمّل...</div></div>';
+      document.body.appendChild(d);
+    }
+    const m = d.querySelector('#bootMsg');
+    if (m && slow) m.innerHTML = 'الاتصال بطيء جدًا — <button class="btn primary sm" onclick="location.reload()">إعادة المحاولة</button>';
+  }
+  function hideBootFallback() { const d = document.getElementById('bootFallback'); if (d) d.remove(); }
+
   async function boot() {
     if (booted) return;
+    booted = true;
     try { document.documentElement.dataset.theme = localStorage.getItem('hs3:theme') || 'dark'; } catch (e) {}
-    await Store.init();
-    if (Store.user) { try { await Store.loadContent(); } catch (e) { console.error(e); } try { Store.touch(); } catch (e) {} }
-    if (!location.hash) location.hash = '#/home';
+    showBootFallback(false);
+    const watchdog = setTimeout(() => showBootFallback(true), 12000);
+    wireAntiCopy();
     window.addEventListener('hashchange', () => { render().catch((e) => { console.error(e); showFatal(e); }); });
     window.addEventListener('error', (e) => console.error('app error', e && e.message));
     window.addEventListener('unhandledrejection', (e) => console.error('app rejection', e && e.reason));
+    window.addEventListener('online', () => { if (Store.user) { Store.loadContent(true).then(() => render()).catch(() => {}); } });
+    try { await withTimeout(Store.init(), 15000); } catch (e) { console.error('init', e); }
+    if (!location.hash) location.hash = '#/home';
     try { await render(); } catch (e) { console.error(e); showFatal(e); }
-    booted = true;
+    clearTimeout(watchdog);
+    hideBootFallback();
+    if (Store.user) {
+      notifSubscribe();
+      try { await withTimeout(Store.loadContent(), 20000); } catch (e) { console.error(e); }
+      try { Store.touch(); } catch (e) {}
+      try { await render(); } catch (e) { console.error(e); showFatal(e); }
+    }
   }
   document.addEventListener('DOMContentLoaded', boot);
   if (document.readyState !== 'loading') boot();
