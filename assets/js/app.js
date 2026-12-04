@@ -765,7 +765,7 @@
         ${rows.length ? `<table class="tbl"><thead><tr><th>#</th><th>الطالب</th><th>المتوسط</th><th>الامتحانات</th></tr></thead><tbody>
           ${rows.map((r, i) => `<tr ${String(r.user_id) === me ? 'style="background:rgba(255,122,24,.06)"' : ''}>
             <td><span class="rank ${i === 0 ? 'r1' : i === 1 ? 'r2' : i === 2 ? 'r3' : ''}">${i + 1}</span></td>
-            <td><div class="row"><div class="avatar sm">${esc(String(r.name).charAt(0).toUpperCase())}</div><span>${esc(r.name)}${String(r.user_id) === me ? ' <span class="badge">أنت</span>' : ''}</span>${i === 0 ? ' 👑' : ''}</div></td>
+            <td><div class="row" style="cursor:pointer" onclick="App.openProfile('${r.user_id}')"><div class="avatar sm">${esc(String(r.name).charAt(0).toUpperCase())}</div><span>${esc(r.name)}${String(r.user_id) === me ? ' <span class="badge">أنت</span>' : ''}</span>${i === 0 ? ' 👑' : ''}</div></td>
             <td><b style="color:var(--orange)">${r.percent}%</b></td>
             <td class="mut">${r.exams}</td></tr>`).join('')}
         </tbody></table>` : `<div class="empty">${icon('users')}<div>لسه مفيش نتائج مسجلة. أول امتحان يظهرك في الترتيب.</div><button class="btn primary" style="margin-top:12px" onclick="App.go('exams')">ابدأ امتحان</button></div>`}
@@ -873,6 +873,10 @@
           </label>
           <div class="xs mut" style="text-align:start;margin-top:-4px">مش إجباري. بيظهر للإدارة بس ومش بيظهر لأي طالب تاني.</div>
           <button class="btn sm ghost" style="margin-top:8px;width:100%" onclick="App.savePhone()">${icon('save')} حفظ الرقم</button>
+          <label class="field" style="text-align:start;margin-top:14px"><span>نبذة عنك (تظهر في ملفك العام)</span>
+            <textarea id="accBio" style="min-height:70px" maxlength="240" placeholder="مثال: طالب علمي، بحب الكيمياء وبذاكر يوميًا">${esc(p.bio || '')}</textarea>
+          </label>
+          <button class="btn sm ghost" style="margin-top:8px;width:100%" onclick="App.saveBio()">${icon('save')} حفظ النبذة</button>
         </div>
         <div class="card">
           <div class="card-h"><h3>${icon('bar-chart-3')} إحصائياتي</h3></div>
@@ -898,20 +902,89 @@
   }
 
   /* ---------- avatar + phone ---------- */
+  let CROP = null;
   async function uploadAvatar(input) {
     const f = input && input.files && input.files[0];
     if (!f) return;
-    if (!/^image\//.test(f.type)) { alert('اختار صورة من نوع صورة (JPG/PNG).'); return; }
+    if (!/^image\//.test(f.type)) { alert('اختار صورة (JPG أو PNG).'); return; }
+    const url = URL.createObjectURL(f);
+    const img = new Image();
+    img.onload = () => { CROP = { img, url, s: 1, x: 0, y: 0 }; openCrop(); };
+    img.onerror = () => { URL.revokeObjectURL(url); alert('الصورة مش مقروءة'); };
+    img.src = url;
+    input.value = '';
+  }
+  function openCrop() {
+    const el = document.createElement('div');
+    el.className = 'modal-bg';
+    el.id = 'cropModal';
+    el.innerHTML = `<div class="modal" style="max-width:420px">
+      <div class="row sp" style="margin-bottom:12px"><h3>${icon('camera')} تعديل الصورة</h3>
+        <button class="iconbtn" onclick="App.cropCancel()">${icon('x')}</button></div>
+      <div class="xs mut" style="margin-bottom:8px">اسحب الصورة بصباعك أو بالماوس، وكبّر بالشريط.</div>
+      <canvas id="cropCanvas" width="320" height="320" style="width:100%;max-width:320px;display:block;margin:0 auto;border-radius:50%;touch-action:none;cursor:grab;background:#0b0b11"></canvas>
+      <input id="cropZoom" type="range" min="1" max="3" step="0.01" value="1" style="width:100%;margin-top:14px" oninput="App.cropSetZoom(this.value)">
+      <div class="row" style="gap:8px;margin-top:14px">
+        <button class="btn primary" style="flex:1" onclick="App.cropSave(this)">${icon('check')} حفظ الصورة</button>
+        <button class="btn ghost" onclick="App.cropCancel()">إلغاء</button>
+      </div>
+    </div>`;
+    document.body.appendChild(el);
+    paint();
+    cropDraw();
+    const cv = document.getElementById('cropCanvas');
+    let drag = null;
+    cv.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, ox: CROP.x, oy: CROP.y }; cv.setPointerCapture(e.pointerId); });
+    cv.addEventListener('pointermove', e => {
+      if (!drag) return;
+      const k = 320 / cv.getBoundingClientRect().width;
+      CROP.x = drag.ox + (e.clientX - drag.x) * k;
+      CROP.y = drag.oy + (e.clientY - drag.y) * k;
+      cropDraw();
+    });
+    cv.addEventListener('pointerup', () => { drag = null; });
+    cv.addEventListener('pointercancel', () => { drag = null; });
+  }
+  function cropBase() {
+    const { img } = CROP;
+    return Math.max(320 / img.width, 320 / img.height);
+  }
+  function cropDraw() {
+    const cv = document.getElementById('cropCanvas');
+    if (!cv || !CROP) return;
+    const x = cv.getContext('2d');
+    x.clearRect(0, 0, 320, 320);
+    const k = cropBase() * CROP.s;
+    const w = CROP.img.width * k, h = CROP.img.height * k;
+    // keep the image covering the square
+    CROP.x = Math.min(0, Math.max(320 - w, CROP.x));
+    CROP.y = Math.min(0, Math.max(320 - h, CROP.y));
+    x.drawImage(CROP.img, CROP.x, CROP.y, w, h);
+  }
+  function cropSetZoom(v) { if (!CROP) return; CROP.s = Number(v) || 1; cropDraw(); }
+  async function cropSave(btn) {
+    if (!CROP) return;
+    if (btn) { btn.disabled = true; btn.textContent = 'جاري الرفع...'; }
     try {
-      const blob = await shrinkImage(f, 320);
+      const cv = document.getElementById('cropCanvas');
+      const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.88));
       const url = await Store.uploadAvatar(blob);
       if (Store.profile) Store.profile.avatar_url = url;
-      toast('تم تحديث الصورة');
+      closeCrop();
+      toast('تم حفظ الصورة');
       render();
     } catch (e) {
-      alert('مش قدرنا نرفع الصورة: ' + (e.message || e));
+      alert('مش قدرنا نحفظ الصورة: ' + (e.message || e));
+      if (btn) { btn.disabled = false; btn.textContent = 'حفظ الصورة'; }
     }
   }
+  function closeCrop() {
+    const m = document.getElementById('cropModal');
+    if (m) m.remove();
+    if (CROP && CROP.url) URL.revokeObjectURL(CROP.url);
+    CROP = null;
+  }
+  function cropCancel() { closeCrop(); }
   function shrinkImage(file, size) {
     return new Promise((resolve, reject) => {
       const img = new Image();
@@ -928,6 +1001,14 @@
       img.src = url;
     });
   }
+  async function saveBio() {
+    const el = document.getElementById('accBio');
+    if (!el) return;
+    const v = String(el.value || '').trim().slice(0, 240);
+    try { await Store.updateProfile({ bio: v || null }); toast(v ? 'تم حفظ النبذة' : 'تم مسح النبذة'); }
+    catch (e) { alert('مش قدرنا نحفظ: ' + (e.message || e)); }
+  }
+
   async function savePhone() {
     const el = document.getElementById('accPhone');
     if (!el) return;
@@ -937,6 +1018,29 @@
       await Store.updateProfile({ phone: v || null });
       toast(v ? 'تم حفظ رقم الموبايل' : 'تم مسح الرقم');
     } catch (e) { alert('مش قدرنا نحفظ: ' + (e.message || e)); }
+  }
+
+  async function openProfile(userId) {
+    let rows = [];
+    try { rows = await Store.publicProfiles(); } catch (e) {}
+    const p = rows.find(r => String(r.id) === String(userId)) || {};
+    const el = document.createElement('div');
+    el.className = 'modal-bg';
+    el.innerHTML = `<div class="modal" style="max-width:380px;text-align:center">
+      <div class="row sp" style="margin-bottom:6px"><span></span>
+        <button class="iconbtn" onclick="this.closest('.modal-bg').remove()">${icon('x')}</button></div>
+      <div class="avatar lg" style="margin:0 auto 10px;overflow:hidden">${p.avatar_url
+        ? `<img src="${esc(p.avatar_url)}" alt="" style="width:100%;height:100%;object-fit:cover">`
+        : esc(String(p.full_name || 'ط').charAt(0).toUpperCase())}</div>
+      <h3>${esc(p.full_name || 'طالب')}</h3>
+      <div class="row" style="justify-content:center;gap:8px;margin-top:6px">
+        <span class="chip on">${icon('crown')} المستوى ${p.level || 1}</span>
+        <span class="chip">${nf(p.xp || 0)} XP</span>
+      </div>
+      <div class="sm mut" style="margin-top:14px;line-height:1.7">${p.bio ? esc(p.bio) : 'مفيش نبذة لسه.'}</div>
+    </div>`;
+    document.body.appendChild(el);
+    paint();
   }
 
   /* ---------- auth ---------- */
@@ -1141,7 +1245,7 @@
     resolve: resolveMistake, ask, submitAuth, signOut: async () => { await Store.signOut(); render(); },
     togglePref(k) { const p = prefs(); setPref(k, p[k] === false ? true : false); render(); },
     openSession, saveSession, toggleSession, editName, saveName, exportData,
-    uploadAvatar, savePhone,
+    uploadAvatar, savePhone, saveBio, openProfile, cropSave, cropCancel, cropSetZoom,
     onAuthChange() { render(); }
   };
   window.App = App;
