@@ -15,6 +15,39 @@
     const d = document.createElement('div'); d.className = 'toast'; d.textContent = m;
     document.body.appendChild(d); setTimeout(() => d.remove(), 2600);
   }
+  function uiConfirm(msg, okLabel) {
+    return new Promise(res => {
+      const el = document.createElement('div');
+      el.className = 'modal-bg';
+      el.innerHTML = `<div class="modal" style="max-width:380px">
+        <p style="margin:0 0 18px;line-height:1.8">${esc(msg)}</p>
+        <div class="row" style="justify-content:flex-end;gap:8px">
+          <button class="btn" data-x="0">إلغاء</button>
+          <button class="btn primary" data-x="1">${esc(okLabel || 'تأكيد')}</button>
+        </div></div>`;
+      el.onclick = (e) => { const b = e.target.closest('[data-x]'); if (e.target === el || b) { el.remove(); res(!!(b && b.dataset.x === '1')); } };
+      document.body.appendChild(el);
+    });
+  }
+  function uiPrompt(msg, ph, defVal) {
+    return new Promise(res => {
+      const el = document.createElement('div');
+      el.className = 'modal-bg';
+      el.innerHTML = `<div class="modal" style="max-width:380px">
+        <p style="margin:0 0 12px;line-height:1.8">${esc(msg)}</p>
+        <label class="field"><input id="uiPromptIn" placeholder="${esc(ph || '')}" value="${esc(defVal || '')}"></label>
+        <div class="row" style="justify-content:flex-end;gap:8px;margin-top:14px">
+          <button class="btn" data-x="0">إلغاء</button>
+          <button class="btn primary" data-x="1">حسنًا</button>
+        </div></div>`;
+      const done = (v) => { el.remove(); res(v); };
+      el.onclick = (e) => { const b = e.target.closest('[data-x]'); if (e.target === el) done(null); else if (b) done(b.dataset.x === '1' ? el.querySelector('#uiPromptIn').value : null); };
+      el.onkeydown = (e) => { if (e.key === 'Enter') done(el.querySelector('#uiPromptIn').value); if (e.key === 'Escape') done(null); };
+      document.body.appendChild(el);
+      el.querySelector('#uiPromptIn').focus();
+    });
+  }
+
 
   /* ---------- auth gate ---------- */
   function loginView() {
@@ -498,15 +531,15 @@
       await Store.addSubject({ slug, name, short, color, icon: 'book-open', sort: 99 });
       await Store.loadContent(true); toast('تمت إضافة المادة'); render();
     },
-    async delSubject(id) { if (!confirm('حذف المادة؟')) return; await Store.removeSubject(id); await Store.loadContent(true); render(); },
+    async delSubject(id) { if (!await uiConfirm('حذف المادة؟', 'حذف')) return; await Store.removeSubject(id); await Store.loadContent(true); render(); },
     async addChapter() {
       const subject = $('#cSubj').value, title = $('#cTitle').value.trim();
       if (!title) return toast('اكتب عنوان الباب');
       await Store.addChapter({ id: 'c' + Date.now().toString(36), subject, title, sort: 99 });
       await Store.loadContent(true); toast('تمت إضافة الباب'); render();
     },
-    async delQuestion(id) { if (!confirm('حذف السؤال؟')) return; await Store.removeQuestion(id); await Store.loadContent(true); render(); },
-    async delExam(id) { if (!confirm('حذف الامتحان؟')) return; await Store.removeExam(id); await Store.loadContent(true); render(); },
+    async delQuestion(id) { if (!await uiConfirm('حذف السؤال؟', 'حذف')) return; await Store.removeQuestion(id); await Store.loadContent(true); render(); },
+    async delExam(id) { if (!await uiConfirm('حذف الامتحان؟', 'حذف')) return; await Store.removeExam(id); await Store.loadContent(true); render(); },
     async toggleExam(id, pub) { await Store.updateExam(id, { published: pub }); await Store.loadContent(true); render(); },
 
     qModal(id) {
@@ -671,7 +704,7 @@
       toast('تم الحفظ'); btn.closest('.modal-bg').remove(); render();
     },
     async block(id, on) {
-      const reason = on ? (window.prompt('سبب الحظر (اختياري):') || '') : '';
+      const reason = on ? (await uiPrompt('سبب الحظر (اختياري):', '') || '') : '';
       await Store.updateStudent(id, { blocked: on, blocked_reason: on ? reason : null });
       await Store.logAdmin(on ? 'حظر حساب' : 'فك حظر حساب', id, { reason });
       toast(on ? 'تم الحظر' : 'تم فك الحظر');
@@ -685,8 +718,8 @@
       document.querySelectorAll('.modal-bg').forEach(m => m.remove()); render();
     },
     async notifyStudent(id) {
-      const title = window.prompt('عنوان الإشعار:'); if (!title) return;
-      const body = window.prompt('نص الإشعار (اختياري):') || '';
+      const title = await uiPrompt('عنوان الإشعار:'); if (!title) return;
+      const body = await uiPrompt('نص الإشعار (اختياري):', '') || '';
       await Store.sendNotification({ user_id: id, title, body });
       await Store.logAdmin('إرسال إشعار', id, { title });
       toast('تم الإرسال');
@@ -715,7 +748,7 @@
       toast('تم'); render();
     },
     async deleteChatMsg(mid, rid) {
-      if (!confirm('حذف الرسالة نهائيًا (مع الصورة لو فيها)؟')) return;
+      if (!await uiConfirm('حذف الرسالة نهائيًا (مع الصورة لو فيها)؟', 'حذف')) return;
       try {
         const reps = await Store.chatReportsList();
         const rep = reps.find(r => String(r.message_id) === String(mid));
