@@ -441,3 +441,7 @@ canvas{max-width:100%}
 .sys-row b{font-size:12.5px}
 @media(max-width:1000px){.ov-charts{grid-template-columns:1fr}}
 @media(max-width:620px){.kpi-val{font-size:23px}.chart-box{height:200px}.donut-wrap{height:190px}}
+
+.av-pick{cursor:pointer;overflow:hidden}
+.av-pick:hover{outline:2px solid var(--orange)}
+.av-sm{overflow:hidden}
