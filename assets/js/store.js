@@ -589,6 +589,26 @@ window.Store = (function () {
     const { error } = await sb.from('chat_messages').delete().eq('id', id);
     if (error) throw error;
   }
+  async function chatReactionsFor(messageIds) {
+    if (!cloud || !messageIds.length) return [];
+    const { data } = await sb.from('chat_reactions').select('message_id,user_id,emoji').in('message_id', messageIds.slice(0, 200));
+    return data || [];
+  }
+  async function chatToggleReaction(messageId, emoji) {
+    if (!state.user || !cloud) throw new Error('لازم تسجل دخول الأول');
+    const { data: ex } = await sb.from('chat_reactions').select('emoji')
+      .eq('message_id', messageId).eq('user_id', state.user.id).eq('emoji', emoji).maybeSingle();
+    if (ex) {
+      const { error } = await sb.from('chat_reactions').delete()
+        .eq('message_id', messageId).eq('user_id', state.user.id).eq('emoji', emoji);
+      if (error) throw error;
+      return false;
+    }
+    const { error } = await sb.from('chat_reactions').insert({ message_id: messageId, user_id: state.user.id, emoji });
+    if (error) throw error;
+    return true;
+  }
+
   async function chatReport(msg, reason, type) {
     if (!state.user || !cloud) throw new Error('لازم تسجل دخول الأول');
     const { error } = await sb.from('chat_reports').insert({
@@ -942,6 +962,7 @@ window.Store = (function () {
     logAdmin, auditList, reportQuestion, reportsList, updateReport, updateStudent, examAttempts, hasPerm, isStaff,
     chatList, chatSend, chatUploadImage, chatUploadFile, chatUpdate, chatDelete, chatReport, chatReportsList, updateChatReport,
     chatChannels, chatCreateChannel, chatRenameChannel, chatDeleteChannel, chatLatestByChannel, chatMyReads, chatMarkRead,
+    chatReactionsFor, chatToggleReaction,
     myAttempts, saveAttempt, deleteAttempt,
     init, signIn, signUp, signOut, signUpFull, setRemember, rememberedPref, usernameCheck, applyPendingProfile,
     deviceKey, deviceRegister, devicesList, deviceRevoke, deviceTrust, signOutOthers,
