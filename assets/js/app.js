@@ -77,11 +77,11 @@
       </header>
       <aside class="sidebar" id="sidebar">
         ${NAV.map(([k, t, ic]) => `<a class="nav ${active === k ? 'on' : ''}" href="#/${k}" onclick="App.closeNav()">${icon(ic)}<span>${t}</span>${k === 'mistakes' ? '<span class="badge-mini">جديد</span>' : ''}</a>`).join('')}
-        <div class="promo">
-          <div class="cr">👑</div>
-          <b>نسخة احترافية مجانية</b>
-          <span>استمتع بكل المزايا</span>
-        </div>
+        <button class="side-user" onclick="App.go('settings')" title="إعدادات الحساب">
+          <span class="su-av">${p.avatar_url ? `<img src="${esc(p.avatar_url)}" alt="">` : esc(String(name).trim().charAt(0).toUpperCase())}</span>
+          <span class="su-info"><b>${esc(name)}</b><span class="su-handle">@${esc(p.username || 'student')}</span></span>
+          ${icon('settings')}
+        </button>
       </aside>
       <main class="main" id="view">${content}</main>
       <footer class="foot">
