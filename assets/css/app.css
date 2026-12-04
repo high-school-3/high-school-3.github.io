@@ -579,11 +579,12 @@ canvas{max-width:100%}
 .chat-ctxrx button:hover{background:var(--panel2);transform:scale(1.2)}
 body.chat-focus .shell{grid-template-columns:1fr}
 body.chat-focus .topbar,body.chat-focus .sidebar,body.chat-focus .foot{display:none}
-body.chat-focus .main{grid-column:1;padding:10px 12px;max-width:none}
+body.chat-focus .main{grid-column:1;padding:0;max-width:none}
 body.chat-focus .phead{display:none}
-body.chat-focus .chat-card{height:calc(100dvh - 20px);min-height:0}
-body.chat-focus .chat-channels{top:10px;max-height:calc(100dvh - 20px)}
-@media (max-width:768px){body.chat-focus .main{padding:6px}body.chat-focus .chat-card{height:calc(100dvh - 12px)}}
+body.chat-focus .chat-shell{display:flex;gap:0;align-items:stretch;height:100dvh}
+body.chat-focus .chat-channels{position:static;top:auto;max-height:none;height:100dvh;width:230px;flex:none;border-radius:0;border:0;border-inline-end:1px solid var(--line);overflow-y:auto}
+body.chat-focus .chat-card{height:100dvh;min-height:0;flex:1;border-radius:0;border:0}
+@media (max-width:768px){body.chat-focus .chat-shell{flex-direction:column}body.chat-focus .chat-channels{width:100%;height:auto;flex:none;border-inline-end:0;border-bottom:1px solid var(--line)}body.chat-focus .chat-card{height:auto;min-height:0}}
 
 .opt .radio{width:19px;height:19px;border-radius:50%;border:2px solid var(--line2);flex-shrink:0;transition:all .15s}
 .opt.sel .radio{border-color:var(--orange);background:radial-gradient(circle,var(--orange) 0 42%,transparent 52%)}
