@@ -33,7 +33,9 @@
   /* ---------- router ---------- */
   function go(p) { location.hash = '#/' + String(p).replace(/^#?\/?/, ''); }
   function route() {
-    const raw = location.hash.replace(/^#\/?/, '') || 'home';
+    const rawHash = location.hash;
+    if (/type=recovery/.test(rawHash) || /^#\/?reset\b/.test(rawHash)) return { name: 'reset', param: '' };
+    const raw = rawHash.replace(/^#\/?/, '') || 'home';
     const parts = raw.split('/');
     return { name: parts[0] || 'home', param: parts[1] || '' };
   }
@@ -1220,6 +1222,7 @@
             <button class="btn sm danger" onclick="App.signOut()">${icon('log-out')} خروج</button>
           </div>
         </div>
+        ${Store.isCloud ? secCardHtml() : ''}
       </div>`;
   }
 
@@ -1248,12 +1251,24 @@
           </div>
           <input type="file" id="avFile" accept="image/*" style="display:none" onchange="App.uploadAvatar(this)">
           <button class="btn sm ghost" onclick="document.getElementById('avFile').click()">${icon('camera')} ${p.avatar_url ? 'تغيير الصورة' : 'إضافة صورة'}</button>
-          <h3 style="margin-top:10px">${esc(p.full_name || '')}</h3>
+          <h3 style="margin-top:10px">${esc(p.display_name || p.full_name || '')} ${p.verified ? `<span class="vbadge" title="حساب موثّق">${icon('check-circle-2')}</span>` : ''}</h3>
+          ${p.username ? `<div class="sm mut ltr">@${esc(p.username)}</div>` : ''}
           <div class="sm mut">${esc((Store.user || {}).email || '')}</div>
           <div class="row" style="justify-content:center;margin-top:10px"><span class="chip on">${icon('crown')} المستوى ${level}</span></div>
           <div class="bar" style="margin-top:14px"><i style="width:${(xp % 500) / 5}%"></i></div>
           <div class="xs mut" style="margin-top:6px">${toNext} XP للمستوى ${level + 1}</div>
           <button class="btn sm ghost" style="margin-top:14px" onclick="App.editName()">${icon('pencil')} تعديل الاسم</button>
+          <label class="field" style="text-align:start;margin-top:14px"><span>اسم المستخدم (لرابط ملفك الشخصي)</span>
+            <input id="accUser" class="ltr" placeholder="username" value="${esc(p.username || '')}">
+          </label>
+          ${p.username ? `<div class="xs mut" style="text-align:start;margin-top:-4px">رابطك: <span class="ltr">${location.origin}${location.pathname}#/u/${esc(p.username)}</span> · تقدر تغيّره كل 30 يوم</div>` : ''}
+          <button class="btn sm ghost" style="margin-top:8px;width:100%" onclick="App.saveUsername()">${icon('save')} حفظ اسم المستخدم</button>
+          <label class="field" style="text-align:start;margin-top:14px"><span>الاسم المستعار (يظهر للناس)</span>
+            <input id="accNick" placeholder="مثال: كابتن كيميا" value="${esc(p.display_name || '')}">
+          </label>
+          <button class="btn sm ghost" style="margin-top:8px;width:100%" onclick="App.saveNick()">${icon('save')} حفظ الاسم المستعار</button>
+          <input type="file" id="coverFile" accept="image/*" style="display:none" onchange="App.uploadCover(this)">
+          <button class="btn sm ghost" style="margin-top:8px;width:100%" onclick="document.getElementById('coverFile').click()">${icon('image')} ${p.cover_url ? 'تغيير صورة الغلاف' : 'إضافة صورة غلاف'}</button>
           <label class="field" style="text-align:start;margin-top:14px"><span>رقم الموبايل (اختياري)</span>
             <input id="accPhone" class="ltr" inputmode="tel" placeholder="01xxxxxxxxx" value="${esc(p.phone || '')}">
           </label>
@@ -1285,6 +1300,244 @@
           <div class="xs mut" style="margin-top:6px">الإجابة: ${esc(q.options[q.correct])}</div></div>`; }).join('')
           : `<div class="empty">${icon('bookmark')}<div>مفيش أسئلة محفوظة. اضغط أيقونة الحفظ وإنت بتحل.</div></div>`}
       </div>`;
+  }
+
+  /* ---------- Phase 5a: security & identity UI ---------- */
+  function secCardHtml() {
+    const pf = Store.profile || {};
+    const admin = Store.isAdmin && Store.isAdmin();
+    return `
+      <div class="card"><div class="card-h"><h3>${icon('shield-check')} الأمان</h3></div>
+        <div class="row" style="gap:8px;flex-wrap:wrap">
+          <button class="btn sm ghost" onclick="App.changePass()">${icon('settings')} تغيير كلمة المرور</button>
+          <button class="btn sm ghost" onclick="App.changeEmail()">${icon('send')} تغيير الإيميل</button>
+          <button class="btn sm ghost" onclick="App.openSecurity('devices')">${icon('monitor')} الأجهزة والجلسات</button>
+          <button class="btn sm ghost" onclick="App.openSecurity('log')">${icon('history')} سجل الأمان</button>
+          <button class="btn sm ghost" onclick="App.recoveryGen()">${icon('save')} رموز الاسترداد</button>
+          ${admin ? `<button class="btn sm ghost" onclick="App.mfaStart()">${icon('shield')} المصادقة الثنائية (TOTP)</button>` : ''}
+        </div>
+        <div class="xs mut" style="margin-top:10px">تغيير كلمة المرور بيسجّل خروج كل أجهزتك التانية تلقائيًا.</div>
+      </div>
+      <div class="card"><div class="card-h"><h3>${icon('user')} الخصوصية</h3></div>
+        <div class="row sp" style="padding:8px 0"><span class="sm">إظهار نشاطي (آخر ظهور ونتائجي)</span>
+          <button class="tab ${pf.show_activity !== false ? 'on' : ''}" onclick="App.privacyToggle('show_activity')">${pf.show_activity !== false ? 'مفعّل' : 'متوقف'}</button></div>
+        <div class="row sp" style="padding:8px 0"><span class="sm">السماح بالرسائل الخاصة</span>
+          <button class="tab ${pf.allow_messages !== false ? 'on' : ''}" onclick="App.privacyToggle('allow_messages')">${pf.allow_messages !== false ? 'مفعّل' : 'متوقف'}</button></div>
+        <div class="row sp" style="padding:8px 0"><span class="sm">الظهور في البحث ولوحة الترتيب</span>
+          <button class="tab ${pf.discoverable !== false ? 'on' : ''}" onclick="App.privacyToggle('discoverable')">${pf.discoverable !== false ? 'مفعّل' : 'متوقف'}</button></div>
+        <div class="row" style="margin-top:8px"><button class="btn sm ghost" onclick="App.openSecurity('blocks')">${icon('shield-alert')} المستخدمون المحظورون</button></div>
+      </div>`;
+  }
+
+  function changePass() {
+    const el = document.createElement('div');
+    el.className = 'modal-bg'; el.onclick = (e) => { if (e.target === el) el.remove(); };
+    el.innerHTML = `<div class="modal"><div class="row sp" style="margin-bottom:12px"><h3>${icon('settings')} تغيير كلمة المرور</h3>
+      <button class="iconbtn" onclick="this.closest('.modal-bg').remove()">${icon('x')}</button></div>
+      <label class="field"><span>كلمة المرور الجديدة</span>
+        <div class="pw-wrap"><input id="cpPass" type="password" autocomplete="new-password" oninput="App.pwMeter(this.value)"><button type="button" class="pw-eye" onclick="App.pwToggle('cpPass',this)">${icon('eye')}</button></div></label>
+      ${passMeterHtml()}
+      <label class="field"><span>تأكيد كلمة المرور</span><input id="cpPass2" type="password" autocomplete="new-password"></label>
+      <div class="xs mut" style="margin-bottom:10px">كل أجهزتك التانية هتسجّل خروج فورًا بعد التغيير.</div>
+      <div id="cpErr" class="sm" style="color:#f87171;margin-bottom:8px"></div>
+      <button class="btn primary" style="width:100%" onclick="App.secAction('pass',this)">${icon('check')} حفظ</button></div>`;
+    document.body.appendChild(el); paint();
+  }
+  function changeEmail() {
+    const el = document.createElement('div');
+    el.className = 'modal-bg'; el.onclick = (e) => { if (e.target === el) el.remove(); };
+    el.innerHTML = `<div class="modal"><div class="row sp" style="margin-bottom:12px"><h3>${icon('send')} تغيير الإيميل</h3>
+      <button class="iconbtn" onclick="this.closest('.modal-bg').remove()">${icon('x')}</button></div>
+      <p class="sm mut">هيتبعت رابط تأكيد للإيميلين القديم والجديد قبل ما التغيير يتم.</p>
+      <label class="field"><span>الإيميل الجديد</span><input id="ceEmail" type="email" class="ltr" placeholder="you@example.com"></label>
+      <div id="ceErr" class="sm" style="color:#f87171;margin-bottom:8px"></div>
+      <button class="btn primary" style="width:100%" onclick="App.secAction('email',this)">${icon('check')} إرسال التأكيد</button></div>`;
+    document.body.appendChild(el); paint();
+  }
+
+  const SEC_EVENTS = {
+    login: 'تسجيل دخول', new_device: 'جهاز جديد سجّل دخول', password_change: 'تغيير كلمة المرور',
+    email_change_requested: 'طلب تغيير الإيميل', device_revoked: 'إخراج جهاز', signout_others: 'تسجيل خروج كل الأجهزة الأخرى',
+    privacy_updated: 'تحديث الخصوصية', profile_updated: 'تحديث الملف', recovery_codes_generated: 'إنشاء رموز استرداد',
+    revoked_device_used: 'جهاز مُخرَج حاول الدخول', account_disabled: 'تعطيل الحساب', account_delete_requested: 'طلب حذف الحساب'
+  };
+
+  async function openSecurity(tab) {
+    const el = document.createElement('div');
+    el.className = 'modal-bg'; el.id = 'secModal';
+    el.onclick = (e) => { if (e.target === el) el.remove(); };
+    el.innerHTML = `<div class="modal" style="width:min(560px,100%)"><div class="row sp" style="margin-bottom:12px">
+      <h3>${icon('shield-check')} ${tab === 'devices' ? 'الأجهزة والجلسات' : tab === 'log' ? 'سجل الأمان' : 'المستخدمون المحظورون'}</h3>
+      <button class="iconbtn" onclick="this.closest('.modal-bg').remove()">${icon('x')}</button></div>
+      <div id="secBody"><div class="empty">${icon('clock')} بيحمّل...</div></div></div>`;
+    document.body.appendChild(el); paint();
+    const body = () => $('#secBody');
+    try {
+      if (tab === 'devices') {
+        const ds = await Store.devicesList();
+        body().innerHTML = (ds.length ? ds.map(d => `<div class="dev-row">
+            <div class="dev-ic">${icon('monitor')}</div>
+            <div style="flex:1"><b>${esc(d.label || 'جهاز')}</b> ${d.current ? '<span class="chip on">هذا الجهاز</span>' : ''} ${d.trusted ? '<span class="chip">موثوق</span>' : ''} ${d.revoked ? '<span class="chip" style="color:#f87171">مُخرَج</span>' : ''}
+              <div class="xs mut">أول دخول ${new Date(d.first_seen).toLocaleDateString('ar-EG')} · آخر نشاط ${new Date(d.last_seen).toLocaleString('ar-EG')}</div></div>
+            ${!d.current && !d.revoked ? `<button class="btn sm danger" onclick="App.secAction('revoke:${d.id}',this)">إخراج</button>` : ''}
+            ${!d.revoked ? `<button class="btn sm ghost" onclick="App.secAction('trust:${d.id}:${d.trusted ? 0 : 1}',this)">${d.trusted ? 'إلغاء الثقة' : 'وثّق'}</button>` : ''}
+          </div>`).join('') : '<div class="empty">مفيش أجهزة مسجلة</div>') +
+          `<button class="btn danger" style="width:100%;margin-top:12px" onclick="App.secAction('outothers',this)">${icon('log-out')} تسجيل خروج كل الأجهزة الأخرى</button>`;
+      } else if (tab === 'log') {
+        const rows = await Store.secLogList(30);
+        body().innerHTML = rows.length ? rows.map(r => `<div class="dev-row">
+            <div class="dev-ic">${icon(r.event === 'new_device' || r.event === 'revoked_device_used' ? 'shield-alert' : 'check')}</div>
+            <div style="flex:1"><b>${esc(SEC_EVENTS[r.event] || r.event)}</b>
+              <div class="xs mut">${new Date(r.created_at).toLocaleString('ar-EG')}${r.meta && r.meta.device ? ' · ' + esc(r.meta.device) : ''}</div></div>
+          </div>`).join('') : '<div class="empty">مفيش أحداث لسه</div>';
+      } else if (tab === 'blocks') {
+        const blocks = await Store.myBlocks();
+        const profs = Store.state && Store.state.profiles ? Store.state.profiles : [];
+        body().innerHTML = blocks.length ? blocks.map(b => {
+          const pr = profs.find(x => String(x.id) === String(b.blocked_id)) || {};
+          return `<div class="dev-row"><div class="dev-ic">${icon('user')}</div>
+            <div style="flex:1"><b>${esc(pr.full_name || 'طالب')}</b><div class="xs mut">محظور منذ ${new Date(b.created_at).toLocaleDateString('ar-EG')}</div></div>
+            <button class="btn sm ghost" onclick="App.unblockUser('${b.blocked_id}')">إلغاء الحظر</button></div>`;
+        }).join('') : '<div class="empty">مفيش مستخدمين محظورين</div>';
+      }
+    } catch (e) { body().innerHTML = `<div class="empty">حصل خطأ: ${esc(e.message)}</div>`; }
+    paint();
+  }
+
+  async function secAction(act, btn) {
+    try {
+      if (act === 'pass') {
+        const p1 = $('#cpPass').value, p2 = $('#cpPass2').value;
+        if (passScore(p1) < 2) { $('#cpErr').textContent = 'كلمة المرور ضعيفة — 8 حروف على الأقل وفيها حروف وأرقام'; return; }
+        if (p1 !== p2) { $('#cpErr').textContent = 'كلمتا المرور مش متطابقتين'; return; }
+        await Store.passwordChange(p1);
+        btn.closest('.modal-bg').remove(); toast('تم تغيير كلمة المرور ✓ سجّلت خروج باقي الأجهزة');
+      } else if (act === 'email') {
+        const em = $('#ceEmail').value.trim();
+        if (!/^\S+@\S+\.\S+$/.test(em)) { $('#ceErr').textContent = 'اكتب إيميل صحيح'; return; }
+        await Store.emailChange(em);
+        btn.closest('.modal-bg').remove(); toast('تم إرسال رابط التأكيد للإيميل الجديد');
+      } else if (act.startsWith('revoke:')) {
+        await Store.deviceRevoke(act.split(':')[1]); toast('تم إخراج الجهاز'); openSecurityRefresh('devices');
+      } else if (act.startsWith('trust:')) {
+        const [, id, on] = act.split(':');
+        await Store.deviceTrust(id, on === '1'); openSecurityRefresh('devices');
+      } else if (act === 'outothers') {
+        await Store.signOutOthers(); toast('تم تسجيل خروج كل الأجهزة الأخرى');
+      }
+    } catch (e) { toast(e.message || 'حصل خطأ'); }
+  }
+  function openSecurityRefresh(tab) {
+    const m = $('#secModal'); if (m) m.remove();
+    openSecurity(tab);
+  }
+
+  async function recoveryGen() {
+    try {
+      const codes = await Store.recoveryGenerate();
+      const el = document.createElement('div');
+      el.className = 'modal-bg'; el.onclick = (e) => { if (e.target === el) el.remove(); };
+      el.innerHTML = `<div class="modal"><div class="row sp" style="margin-bottom:12px"><h3>${icon('save')} رموز الاسترداد</h3>
+        <button class="iconbtn" onclick="this.closest('.modal-bg').remove()">${icon('x')}</button></div>
+        <p class="sm" style="color:#fbbf24">احفظ الرموز دي في مكان آمن. بتظهر مرة واحدة بس، وكل رمز بيتستخدم مرة واحدة.</p>
+        <div class="rcode-grid">${codes.map(c => `<code>${esc(c)}</code>`).join('')}</div>
+        <button class="btn ghost" style="width:100%;margin-top:12px" onclick="navigator.clipboard && navigator.clipboard.writeText('${codes.join('\n')}');this.textContent='تم النسخ ✓'">${icon('copy')} نسخ كل الرموز</button></div>`;
+      document.body.appendChild(el); paint();
+    } catch (e) { toast(e.message || 'حصل خطأ'); }
+  }
+
+  async function privacyToggle(k) {
+    const pf = Store.profile || {};
+    const cur = pf[k] !== false;
+    try { await Store.privacyUpdate({ [k]: !cur }); render(); }
+    catch (e) { toast(e.message || 'حصل خطأ'); }
+  }
+
+  async function unblockUser(id) {
+    try { await Store.unblockUser(id); openSecurityRefresh('blocks'); toast('تم إلغاء الحظر'); }
+    catch (e) { toast(e.message || 'حصل خطأ'); }
+  }
+
+  async function saveUsername() {
+    const v = (($('#accUser') || {}).value || '').trim();
+    if (!v) return toast('اكتب اسم المستخدم');
+    try { await Store.profileUpdate({ username: v }); toast('تم حفظ اسم المستخدم ✓'); render(); }
+    catch (e) { toast(e.message); }
+  }
+  async function saveNick() {
+    const v = (($('#accNick') || {}).value || '').trim();
+    if (!v) return toast('اكتب الاسم المستعار');
+    try { await Store.profileUpdate({ display_name: v }); toast('تم الحفظ ✓'); render(); }
+    catch (e) { toast(e.message); }
+  }
+  async function uploadCover(input) {
+    const f = input && input.files && input.files[0];
+    if (!f) return;
+    if (!/^image\//.test(f.type) || f.size > 2 * 1024 * 1024) { toast('صورة حتى 2MB'); input.value = ''; return; }
+    try {
+      const url = await Store.chatUploadImage(f);
+      await Store.profileUpdate({ cover_url: url });
+      toast('تم تحديث الغلاف ✓'); render();
+    } catch (e) { toast(e.message || 'الرفع فشل'); }
+    input.value = '';
+  }
+
+  let MFA = null;
+  async function mfaStart() {
+    try {
+      MFA = await Store.mfaEnrollTOTP();
+      const el = document.createElement('div');
+      el.className = 'modal-bg'; el.id = 'mfaModal';
+      el.innerHTML = `<div class="modal"><div class="row sp" style="margin-bottom:12px"><h3>${icon('shield')} المصادقة الثنائية</h3>
+        <button class="iconbtn" onclick="this.closest('.modal-bg').remove()">${icon('x')}</button></div>
+        <p class="sm mut">افتح تطبيق Authenticator وضيف الحساب بالكود ده:</p>
+        <code class="rcode" style="display:block;text-align:center;font-size:15px;padding:10px">${esc(MFA.secret)}</code>
+        <label class="field" style="margin-top:10px"><span>كود التحقق (6 أرقام)</span><input id="mfaCode" class="ltr" inputmode="numeric" maxlength="6" placeholder="123456" style="text-align:center;letter-spacing:6px;font-size:20px"></label>
+        <div id="mfaErr" class="sm" style="color:#f87171;margin-bottom:8px"></div>
+        <button class="btn primary" style="width:100%" onclick="App.mfaConfirm()">${icon('check')} تفعيل</button></div>`;
+      document.body.appendChild(el); paint();
+    } catch (e) { toast(e.message || 'حصل خطأ'); }
+  }
+  async function mfaConfirm() {
+    const code = (($('#mfaCode') || {}).value || '').trim();
+    try {
+      await Store.mfaVerifyTOTP(MFA.factorId, code);
+      const m = $('#mfaModal'); if (m) m.remove();
+      toast('المصادقة الثنائية مفعّلة ✓');
+    } catch (e) { const el = $('#mfaErr'); if (el) el.textContent = 'الكود غلط، جرّب تاني'; }
+  }
+  async function mfaDisable() {
+    try {
+      const fs = await Store.mfaFactors();
+      for (const f of fs) await Store.mfaUnenroll(f.id);
+      toast('تم إيقاف المصادقة الثنائية');
+    } catch (e) { toast(e.message || 'حصل خطأ'); }
+  }
+
+  async function viewPublicProfile(username) {
+    const pr = await Store.profileByUsername(username || '');
+    if (!pr || pr.discoverable === false) {
+      return `<div class="card"><div class="empty">${icon('user')}<div>الملف ده مش موجود أو مخفي</div></div></div>`;
+    }
+    const res = await Store.allResults();
+    const mine = res.filter(r => String(r.user_id) === String(pr.id));
+    const avg = mine.length ? Math.round(mine.reduce((a, r) => a + Number(r.percent || 0), 0) / mine.length) : 0;
+    return `<div class="card" style="padding:0;overflow:hidden">
+      <div class="pcover" ${pr.cover_url ? `style="background-image:url('${esc(pr.cover_url)}')"` : ''}></div>
+      <div style="padding:0 20px 20px;text-align:center">
+        <div class="avatar lg" style="margin:-36px auto 8px;border:3px solid var(--panel)">
+          ${pr.avatar_url ? `<img src="${esc(pr.avatar_url)}" style="width:100%;height:100%;border-radius:50%;object-fit:cover">` : esc(String(pr.full_name || 'ط').charAt(0))}</div>
+        <h3>${esc(pr.display_name || pr.full_name || 'طالب')} ${pr.verified ? `<span class="vbadge" title="حساب موثّق">${icon('check-circle-2')}</span>` : ''}</h3>
+        <div class="sm mut ltr">@${esc(pr.username || '')}</div>
+        ${pr.role && pr.role !== 'student' ? '<span class="badge-mini">إدارة</span>' : ''}
+        ${pr.bio ? `<div class="sm mut" style="margin-top:10px">${esc(pr.bio)}</div>` : ''}
+        <div class="row" style="justify-content:center;gap:8px;margin-top:12px">
+          <span class="chip">${icon('file-check')} ${mine.length} امتحان</span>
+          ${pr.show_activity !== false ? `<span class="chip">${icon('target')} متوسط ${avg}%</span>` : ''}
+          <span class="chip">${icon('calendar-days')} عضو منذ ${new Date(pr.created_at).toLocaleDateString('ar-EG', { month: 'long', year: 'numeric' })}</span>
+        </div>
+      </div>
+    </div>`;
   }
 
   /* ---------- avatar + phone ---------- */
@@ -1430,36 +1683,150 @@
   }
 
   /* ---------- auth ---------- */
+  function passScore(v) {
+    let sc = 0;
+    if (v.length >= 8) sc++;
+    if (v.length >= 12) sc++;
+    if (/[0-9]/.test(v) && /[a-zA-Z]/.test(v)) sc++;
+    if (/[^a-zA-Z0-9]/.test(v)) sc++;
+    return sc; // 0..4
+  }
+  function passMeterHtml() {
+    return `<div class="pwmeter" id="pwMeter" style="display:none"><i></i><i></i><i></i><i></i></div><div class="xs mut" id="pwLabel"></div>`;
+  }
   function authScreen(mode) {
     const up = mode === 'register';
     return `<div class="auth-wrap"><div class="auth-card">
       <div class="brand"><span class="cap">${icon('graduation-cap')}</span><div>High School 3<small>Complete Study Platform</small></div></div>
       <h2>${up ? 'إنشاء حساب جديد' : 'تسجيل الدخول'}</h2>
-      <p class="sub">${up ? 'اعمل حسابك في ثواني وابدأ مذاكرتك' : 'ادخل لمتابعة تقدمك ونتائجك'}</p>
-      ${up ? `<label class="field"><span>الاسم</span><input id="auName" placeholder="اسمك"></label>` : ''}
+      <p class="sub">${up ? 'اعمل حسابك وابدأ مذاكرتك' : 'ادخل لمتابعة تقدمك ونتائجك'}</p>
+      ${up ? `
+      <label class="field"><span>الاسم بالكامل</span><input id="auName" placeholder="اسمك الثلاثي"></label>
+      <div class="grid g2" style="gap:10px">
+        <label class="field"><span>اسم المستخدم</span><input id="auUser" class="ltr" placeholder="username" autocomplete="username"></label>
+        <label class="field"><span>الاسم المستعار (يظهر للناس)</span><input id="auNick" placeholder="مثال: كابتن كيميا"></label>
+      </div>` : ''}
       <label class="field"><span>الإيميل</span><input id="auEmail" type="email" class="ltr" placeholder="you@example.com" autocomplete="email"></label>
-      <label class="field"><span>كلمة المرور</span><input id="auPass" type="password" placeholder="••••••••" autocomplete="current-password"></label>
+      <label class="field"><span>كلمة المرور</span>
+        <div class="pw-wrap"><input id="auPass" type="password" placeholder="••••••••" autocomplete="${up ? 'new-password' : 'current-password'}"
+          ${up ? `oninput="App.pwMeter(this.value)"` : ''}><button type="button" class="pw-eye" onclick="App.pwToggle('auPass',this)">${icon('eye')}</button></div>
+      </label>
+      ${up ? passMeterHtml() + `
+      <label class="field"><span>تأكيد كلمة المرور</span>
+        <div class="pw-wrap"><input id="auPass2" type="password" placeholder="••••••••" autocomplete="new-password"><button type="button" class="pw-eye" onclick="App.pwToggle('auPass2',this)">${icon('eye')}</button></div>
+      </label>
+      <label class="field"><span>تاريخ الميلاد</span><input id="auDob" type="date" min="2005-01-01" max="2014-12-31"></label>
+      <label class="row" style="gap:8px;margin:4px 0 10px;cursor:pointer;font-size:13px"><input type="checkbox" id="auTerms" style="width:17px;height:17px"> <span>أوافق على شروط استخدام المنصة وقواعد المحادثة</span></label>
+      <div class="xs mut" style="margin-top:-6px">تاريخ ميلادك خاص — يظهر للإدارة فقط.</div>` : `
+      <label class="row" style="gap:8px;margin:-4px 0 10px;cursor:pointer;font-size:13px"><input type="checkbox" id="auRemember" ${Store.rememberedPref() ? 'checked' : ''} style="width:17px;height:17px"> <span>افتكرني على هذا الجهاز</span></label>`}
       <div id="auErr" class="sm" style="color:#f87171;margin-bottom:8px"></div>
       <button class="btn primary" style="width:100%" onclick="App.submitAuth('${up ? 'up' : 'in'}')">${up ? 'إنشاء الحساب' : 'دخول'} ${icon('arrow-left')}</button>
-      <div class="center sm mut" style="margin-top:14px">${up ? 'عندك حساب؟' : 'مفيش حساب؟'} <a class="link" href="#/${up ? 'login' : 'register'}">${up ? 'سجّل دخول' : 'اعمل حساب'}</a></div>
-      <div class="notice" style="margin-top:16px">${icon(Store.isCloud ? 'shield-check' : 'info')}<div>${Store.isCloud ? 'الحسابات على Supabase — آمنة ومتزامنة على كل الأجهزة.' : 'وضع تجريبي: الحسابات محفوظة على المتصفح فقط. لتفعيل الحسابات الحقيقية لازم ربط Supabase.'}</div></div>
+      ${up ? '' : `<div class="center sm" style="margin-top:12px"><a class="link" onclick="App.forgotPass()">نسيت كلمة المرور؟</a></div>`}
+      <div class="center sm mut" style="margin-top:10px">${up ? 'عندك حساب؟' : 'مفيش حساب؟'} <a class="link" href="#/${up ? 'login' : 'register'}">${up ? 'سجّل دخول' : 'اعمل حساب'}</a></div>
+      <div class="notice" style="margin-top:16px">${icon(Store.isCloud ? 'shield-check' : 'info')}<div>${Store.isCloud ? 'الحسابات على Supabase — آمنة ومتزامنة على كل الأجهزة. بعد التسجيل هيوصلك كود تأكيد على إيميلك.' : 'وضع تجريبي: الحسابات محفوظة على المتصفح فقط. لتفعيل الحسابات الحقيقية لازم ربط Supabase.'}</div></div>
     </div></div>`;
   }
 
+  function pwToggle(id, btn) {
+    const el = $('#' + id); if (!el) return;
+    el.type = el.type === 'password' ? 'text' : 'password';
+    btn.style.color = el.type === 'text' ? 'var(--orange)' : '';
+  }
+  function pwMeter(v) {
+    const m = $('#pwMeter'), l = $('#pwLabel');
+    if (!m) return;
+    if (!v) { m.style.display = 'none'; l.textContent = ''; return; }
+    m.style.display = 'flex';
+    const sc = passScore(v);
+    const labels = ['ضعيفة جدًا', 'ضعيفة', 'وسط', 'قوية', 'قوية جدًا'];
+    const cols = ['#ef4444', '#f97316', '#eab308', '#22c55e', '#22c55e'];
+    [...m.children].forEach((bar, i) => { bar.style.background = i < Math.max(1, sc) ? cols[sc] : 'var(--line)'; });
+    l.textContent = 'قوة كلمة المرور: ' + labels[sc];
+    l.style.color = cols[sc];
+  }
+
   async function submitAuth(mode) {
-    const email = ($('#auEmail') || {}).value || '';
+    const email = (($('#auEmail') || {}).value || '').trim();
     const pass = ($('#auPass') || {}).value || '';
-    const name = ($('#auName') || {}).value || '';
     const err = $('#auErr');
-    if (!/^\S+@\S+\.\S+$/.test(email.trim())) return err.textContent = 'اكتب إيميل صحيح';
-    if (pass.length < 6) return err.textContent = 'كلمة المرور 6 حروف على الأقل';
-    if (mode === 'up' && !name.trim()) return err.textContent = 'اكتب اسمك';
+    const fail = (m) => { err.textContent = m; };
+    if (!/^\S+@\S+\.\S+$/.test(email)) return fail('اكتب إيميل صحيح');
+    if (pass.length < 6) return fail('كلمة المرور 6 حروف على الأقل');
     err.textContent = '';
+    const em = email.toLowerCase();
     try {
-      if (mode === 'up') await Store.signUp(email, pass, name.trim()); else await Store.signIn(email, pass);
+      if (mode === 'up') {
+        const name = (($('#auName') || {}).value || '').trim();
+        const username = (($('#auUser') || {}).value || '').trim();
+        const nick = (($('#auNick') || {}).value || '').trim();
+        const pass2 = ($('#auPass2') || {}).value || '';
+        const dob = ($('#auDob') || {}).value || '';
+        const terms = $('#auTerms') && $('#auTerms').checked;
+        if (!name) return fail('اكتب اسمك بالكامل');
+        if (!username) return fail('اختار اسم مستخدم');
+        if (!nick) return fail('اختار اسم مستعار يظهر للناس');
+        if (pass !== pass2) return fail('كلمتا المرور مش متطابقتين');
+        if (passScore(pass) < 2) return fail('كلمة المرور ضعيفة — خلّيها 8 حروف على الأقل وفيها حروف وأرقام');
+        if (!dob) return fail('اختار تاريخ ميلادك');
+        if (!terms) return fail('لازم توافق على الشروط');
+        await Store.signUpFull(email, pass, { name, username, displayName: nick, dob, termsOk: terms });
+      } else {
+        Store.loginGuard(em);
+        Store.setRemember($('#auRemember') ? $('#auRemember').checked : true);
+        try { await Store.signIn(email, pass); Store.loginReset(em); }
+        catch (e) { Store.loginFailed(em); throw e; }
+      }
       await Store.loadContent(true);
       go('home'); render();
-    } catch (e) { err.textContent = e.message || 'حصل خطأ'; }
+    } catch (e) { fail(e.message || 'حصل خطأ'); }
+  }
+
+  function forgotPass() {
+    const el = document.createElement('div');
+    el.className = 'modal-bg'; el.onclick = (e) => { if (e.target === el) el.remove(); };
+    el.innerHTML = `<div class="modal"><div class="row sp" style="margin-bottom:12px"><h3>${icon('shield-check')} استعادة كلمة المرور</h3>
+      <button class="iconbtn" onclick="this.closest('.modal-bg').remove()">${icon('x')}</button></div>
+      <p class="sm mut">هنبعت لإيميلك رابط تعيين كلمة مرور جديدة.</p>
+      <label class="field"><span>الإيميل</span><input id="fpEmail" type="email" class="ltr" placeholder="you@example.com"></label>
+      <div id="fpMsg" class="sm" style="margin-bottom:8px"></div>
+      <button class="btn primary" style="width:100%" onclick="App.forgotPassSend(this)">${icon('send')} إرسال الرابط</button></div>`;
+    document.body.appendChild(el); paint();
+  }
+  async function forgotPassSend(btn) {
+    const email = ($('#fpEmail') || {}).value || '';
+    const msg = $('#fpMsg');
+    if (!/^\S+@\S+\.\S+$/.test(email.trim())) { msg.style.color = '#f87171'; msg.textContent = 'اكتب إيميل صحيح'; return; }
+    try {
+      await Store.passwordResetRequest(email);
+      msg.style.color = '#22c55e'; msg.textContent = 'تم الإرسال. افتح إيميلك واضغط الرابط.';
+    } catch (e) { msg.style.color = '#f87171'; msg.textContent = e.message; }
+  }
+
+  function resetScreen() {
+    return `<div class="auth-wrap"><div class="auth-card">
+      <div class="brand"><span class="cap">${icon('graduation-cap')}</span><div>High School 3<small>Complete Study Platform</small></div></div>
+      <h2>تعيين كلمة مرور جديدة</h2>
+      <p class="sub">اختار كلمة مرور قوية لحسابك</p>
+      <label class="field"><span>كلمة المرور الجديدة</span>
+        <div class="pw-wrap"><input id="rsPass" type="password" placeholder="••••••••" autocomplete="new-password" oninput="App.pwMeter(this.value)"><button type="button" class="pw-eye" onclick="App.pwToggle('rsPass',this)">${icon('eye')}</button></div>
+      </label>
+      ${passMeterHtml()}
+      <label class="field"><span>تأكيد كلمة المرور</span><input id="rsPass2" type="password" placeholder="••••••••" autocomplete="new-password"></label>
+      <div id="rsErr" class="sm" style="color:#f87171;margin-bottom:8px"></div>
+      <button class="btn primary" style="width:100%" onclick="App.resetFinish()">${icon('check')} حفظ ودخول</button>
+    </div></div>`;
+  }
+  async function resetFinish() {
+    const p1 = ($('#rsPass') || {}).value || '', p2 = ($('#rsPass2') || {}).value || '';
+    const err = $('#rsErr');
+    if (passScore(p1) < 2) return err.textContent = 'كلمة المرور ضعيفة — 8 حروف على الأقل وفيها حروف وأرقام';
+    if (p1 !== p2) return err.textContent = 'كلمتا المرور مش متطابقتين';
+    try {
+      await Store.passwordResetFinish(p1);
+      toast('تم تغيير كلمة المرور ✓');
+      history.replaceState(null, '', location.pathname);
+      go('home'); render();
+    } catch (e) { err.textContent = e.message; }
   }
 
   /* ---------- modals / toast ---------- */
@@ -1543,6 +1910,7 @@
     const my = ++renderSeq;
     const r = route();
     const view = $('#view');
+    if (r.name === 'reset') { document.body.innerHTML = resetScreen(); paint(); return; }
     if (r.name !== 'exam') clearInterval(tickTimer);
     if (r.name !== 'chat') { clearInterval(CHAT.timer); chatTeardown(); chatCloseMenu(); }
     if (Store.user && Store.isCloud) {
@@ -1564,7 +1932,7 @@
       home: viewHome, bank: viewBank, exams: viewExams, exam: viewExam, result: viewResult,
       analysis: viewAnalysis, schedule: viewSchedule, mistakes: viewMistakes, tutor: viewTutor,
       leaderboard: viewLeaderboard, library: viewLibrary, settings: viewSettings, account: viewAccount,
-      chat: viewChat
+      chat: viewChat, u: () => viewPublicProfile(r.param)
     };
     const fn = map[r.name] || viewHome;
     const cc = Store.content() || {};
@@ -1655,6 +2023,9 @@
       toast(on ? 'تم حفظ السؤال ★' : 'تم إزالة الحفظ');
     },
     resolve: resolveMistake, ask, submitAuth, signOut: async () => { await Store.signOut(); render(); },
+    pwToggle, pwMeter, forgotPass, forgotPassSend, resetFinish,
+    changePass, changeEmail, openSecurity, secAction, recoveryGen, privacyToggle,
+    unblockUser, saveUsername, saveNick, uploadCover, mfaStart, mfaConfirm, mfaDisable,
     togglePref(k) { const p = prefs(); setPref(k, p[k] === false ? true : false); render(); },
     openSession, saveSession, toggleSession, editName, saveName, exportData,
     uploadAvatar, savePhone, saveBio, openProfile, cropSave, cropCancel, cropSetZoom,
