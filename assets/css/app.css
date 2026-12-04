@@ -339,7 +339,10 @@ canvas{max-width:100%}
 .chart-box.tall{height:260px}
 
 /* ---------- auth ---------- */
-.auth-wrap{min-height:100vh;display:grid;place-items:center;padding:24px;background-image:var(--glow);background-repeat:no-repeat}
+.auth-wrap{min-height:100vh;display:grid;place-items:center;padding:24px;background:#08080c url('../img/auth-bg.jpg') center/cover no-repeat fixed;position:relative}
+.auth-wrap::before{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(8,8,12,.42),rgba(8,8,12,.6));pointer-events:none}
+.auth-wrap>.auth-card{position:relative;z-index:1}
+@media (max-width:640px){.auth-wrap::before{background:rgba(8,8,12,.74)}.auth-wrap{background-attachment:scroll}}
 .auth-card{width:min(430px,100%);background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);
   border-radius:24px;padding:26px;box-shadow:0 40px 80px -40px #000}
 .auth-card .brand{justify-content:center;margin-bottom:6px}
