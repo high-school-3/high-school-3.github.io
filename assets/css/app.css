@@ -225,9 +225,17 @@ select{cursor:pointer}
 .exam-card .strip{position:absolute;inset-block:0;inset-inline-start:0;width:4px}
 
 /* ---------- exam taking ---------- */
-.exam-top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}
-.timer{display:flex;align-items:center;gap:7px;font-family:'Inter',sans-serif;font-weight:800;font-size:15px;
-  background:var(--panel2);border:1px solid var(--line);padding:7px 13px;border-radius:11px}
+.exam-top{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:16px}
+.exam-prog{display:flex;align-items:center;gap:10px;flex:1;min-width:180px}
+.exam-prog .pct{font-family:'Inter',sans-serif;font-weight:800;font-size:15px;color:var(--orange);min-width:44px}
+.exam-actions{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}
+.exam-actions .btn{flex:1;min-width:130px;padding:12px 10px}
+.btn.danger-ghost{background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.5);color:#ff6b6b}
+.btn.danger-ghost:hover{border-color:#ff6b6b}
+.btn.warn-ghost{background:rgba(255,122,24,.07);border:1px solid rgba(255,122,24,.55);color:var(--orange)}
+.btn.warn-ghost:hover{border-color:var(--orange)}
+.timer{display:flex;align-items:center;gap:8px;font-family:'Inter',sans-serif;font-weight:800;font-size:17px;
+  background:var(--panel2);border:1px solid rgba(255,122,24,.45);padding:10px 16px;border-radius:12px;letter-spacing:1px}
 .timer i{width:15px;height:15px;color:var(--orange)}
 .timer.low{color:#f87171;border-color:rgba(239,68,68,.4)}
 .exam-wrap{display:grid;grid-template-columns:minmax(0,1fr) 268px;gap:14px;align-items:start}
@@ -250,7 +258,7 @@ select{cursor:pointer}
 .qnav{display:grid;grid-template-columns:repeat(5,1fr);gap:7px}
 .qnav button{aspect-ratio:1;border-radius:9px;border:1px solid var(--line);background:var(--panel3);color:var(--txt2);
   font-weight:700;font-size:12.5px;cursor:pointer;font-family:'Inter',sans-serif;transition:var(--tr)}
-.qnav button.done{background:rgba(255,122,24,.16);border-color:color-mix(in srgb,var(--orange) 45%,transparent);color:var(--orange)}
+.qnav button.done{background:rgba(34,197,94,.16);border-color:rgba(34,197,94,.55);color:#4ade80}
 .qnav button.cur{background:var(--orange);color:#fff;border-color:var(--orange)}
 .qnav button.bm:after{content:"★";font-size:8px;position:relative;top:-6px}
 .legend-list{display:flex;flex-direction:column;gap:7px;margin-top:14px;font-size:12px;color:var(--mut)}
@@ -471,3 +479,7 @@ canvas{max-width:100%}
 .chat-imgprev img{max-height:90px;border-radius:10px;border:1px solid var(--line)}
 .chat-snapshot{background:var(--panel3);border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin-top:8px;font-size:13px;white-space:pre-wrap;word-break:break-word}
 @media (max-width:768px){.chat-msg{max-width:94%}.chat-card{height:calc(100dvh - 200px)}}
+
+.opt .radio{width:19px;height:19px;border-radius:50%;border:2px solid var(--line2);flex-shrink:0;transition:all .15s}
+.opt.sel .radio{border-color:var(--orange);background:radial-gradient(circle,var(--orange) 0 42%,transparent 52%)}
+@media (max-width:768px){.exam-actions .btn{min-width:calc(50% - 6px);font-size:13px}}
