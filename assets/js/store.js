@@ -10,9 +10,53 @@ window.Store = (function () {
   const K = 'hs3:';
   const isCloud = !!window.HS3_IS_CLOUD;
   let sb = null;
+  // تشخيص مخفي: بيسجل زمن كل طلب Supabase (آخر 60) — افتح الكونسول واكتب HS3Diag.report() أو ضيف ?diag=1 للرابط
+  const DIAG = { log: [] };
+  DIAG.pending = {};
+  let diagSeq = 0;
+  function timedFetch(input, init) {
+    const t0 = performance.now();
+    const id = ++diagSeq;
+    const url = String(typeof input === 'string' ? input : (input && input.url) || '');
+    const rec = { path: url.replace(/^https?:\/\/[^/]+/, '').split('?')[0].slice(0, 60), ms: 0, status: 0 };
+    DIAG.pending[id] = { path: rec.path, t0 };
+    // fail fast: أي طلب بيستنى أكتر من 20 ثانية يتقفل بخطأ واضح بدل ما يعلّق الموقع
+    let ctl = null, timer = null;
+    try {
+      ctl = new AbortController();
+      if (init && init.signal) { try { init.signal.addEventListener('abort', () => ctl.abort()); } catch (e) {} }
+      timer = setTimeout(() => { rec.timeout = true; ctl.abort(); }, 20000);
+      init = Object.assign({}, init || {}, { signal: ctl.signal });
+    } catch (e) {}
+    return fetch(input, init).then((r) => { rec.ms = Math.round(performance.now() - t0); rec.status = r.status; return r; },
+      (e) => { rec.ms = Math.round(performance.now() - t0); rec.status = -1; if (rec.timeout) throw new Error('انتهت مهلة الاتصال بالسيرفر'); throw e; })
+      .finally(() => { clearTimeout(timer); delete DIAG.pending[id]; DIAG.log.push(rec); if (DIAG.log.length > 60) DIAG.log.shift(); });
+  }
+  DIAG.report = function () {
+    const by = {};
+    DIAG.log.forEach((r) => { (by[r.path] = by[r.path] || []).push(r.ms); });
+    const rows = Object.keys(by).map((k) => { const a = by[k].slice().sort((x, y) => x - y); return { path: k, n: a.length, min: a[0], med: a[Math.floor(a.length / 2)], max: a[a.length - 1] }; });
+    const all = DIAG.log.map((r) => r.ms).sort((x, y) => x - y);
+    const out = { requests: DIAG.log.length, median_ms: all.length ? all[Math.floor(all.length / 2)] : null, max_ms: all.length ? all[all.length - 1] : null, failed: DIAG.log.filter((r) => r.status <= 0 || r.status >= 500).length, by_path: rows };
+    try { console.info('[hs3-diag]', JSON.stringify(out)); } catch (e) {}
+    return out;
+  };
+  DIAG.ping = async function () {
+    const res = [];
+    for (let i = 0; i < 3; i++) {
+      const t0 = performance.now();
+      try { await fetch(CFG.SUPABASE_URL + '/auth/v1/health', { headers: { apikey: CFG.SUPABASE_ANON_KEY }, cache: 'no-store' }); res.push(Math.round(performance.now() - t0)); }
+      catch (e) { res.push(-1); }
+    }
+    const out = { rtt_ms: res, ua: navigator.userAgent.slice(0, 80), conn: (navigator.connection && { type: navigator.connection.effectiveType, rtt: navigator.connection.rtt, down: navigator.connection.downlink }) || null, t: new Date().toISOString() };
+    try { console.info('[hs3-diag] ping', JSON.stringify(out)); localStorage.setItem('hs3:diag', JSON.stringify(out)); } catch (e) {}
+    return out;
+  };
+  window.HS3Diag = DIAG;
   if (isCloud && window.supabase) {
     try {
       sb = window.supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_ANON_KEY, {
+        global: { fetch: timedFetch },
         auth: {
           persistSession: true, autoRefreshToken: true,
           storage: {
@@ -141,8 +185,8 @@ window.Store = (function () {
       const { data } = await sb.auth.getSession();
       if (data && data.session) {
         state.user = data.session.user; await loadProfile();
-        try { await applyPendingProfile(); await deviceRegister(); }
-        catch (e) { if (e && e.message) console.warn('device', e.message); }
+        try { await applyPendingProfile(); } catch (e) {}
+        deviceRegister().catch((e) => { if (e && e.message) console.warn('device', e.message); });   // في الخلفية: مش بتأخر فتح الموقع
       }
       sb.auth.onAuthStateChange(async (ev, session) => {
         state.user = session ? session.user : null;
@@ -160,6 +204,7 @@ window.Store = (function () {
     if (!state.user) { state.profile = null; return null; }
     try {
       let found = null;
+      const contactsP = cloud ? myContacts() : null;   // بالتوازي مع جلب البروفايل
       if (cloud) {
         const { data: own } = await sb.from('profiles').select('*').eq('id', state.user.id);
         found = (own && own[0]) || null;
@@ -176,7 +221,7 @@ window.Store = (function () {
         });
         try { await db.insert('profile_private', { user_id: state.user.id, email: state.user.email }); } catch (e) {}
       }
-      const c = await myContacts();
+      const c = contactsP ? await contactsP : await myContacts();
       state.profile = Object.assign({}, found, { email: c.email || state.user.email || '', phone: c.phone || '' });
       return state.profile;
     } catch (e) { console.error('profile', e); return null; }
