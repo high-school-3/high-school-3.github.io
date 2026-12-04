@@ -85,6 +85,7 @@
     ['questions', 'بنك الأسئلة', 'library-big'],
     ['exams', 'الامتحانات', 'file-text'],
     ['students', 'الطلاب', 'users'],
+    ['grades', 'الدرجات', 'file-text'],
     ['staff', 'فريق الإدارة', 'shield-check'],
     ['tutor', 'المدرس الذكي', 'sparkles'],
     ['reports', 'البلاغات', 'flag'],
@@ -93,7 +94,7 @@
   ];
   const GROUPS = [
     ['الرئيسية', ['overview']],
-    ['إدارة الطلاب', ['students', 'staff']],
+    ['إدارة الطلاب', ['students', 'grades', 'staff']],
     ['المحتوى', ['subjects', 'questions', 'exams', 'tutor']],
     ['المتابعة', ['reports', 'audit']],
     ['النظام', ['settings']]
@@ -349,7 +350,8 @@
   }
 
   async function vStudents() {
-    const [profs, results] = await Promise.all([Store.allProfiles(), Store.allResults()]);
+    const [profs, results, ipRows] = await Promise.all([Store.allProfiles(), Store.allResults(), Store.allIps().catch(() => [])]);
+    const ipOf = {}; ipRows.forEach(r => { ipOf[String(r.user_id)] = r; });
     const q = (STU_Q || '').trim().toLowerCase();
     const list = profs.filter(p => !q || String(p.full_name || '').toLowerCase().includes(q) || String(p.email || '').toLowerCase().includes(q) || String(p.id).toLowerCase().includes(q));
     const rows = list.map(p => {
@@ -362,6 +364,7 @@
         <td class="ltr" style="font-size:12px">${esc(p.email || '')}</td>
         <td class="xs ltr">${esc(p.phone || '—')}</td>
         <td class="xs">${esc(devShort(p.device_info))}</td>
+        <td class="xs ltr">${esc((ipOf[String(p.id)] || {}).last_ip || '—')}</td>
         <td class="xs">${seenText(p.last_seen)}</td>
         <td><span class="badge ${st.k === 'ok' ? 'g' : 'p'}">${st.t}</span></td>
         <td class="num">${rs.length}</td>
@@ -377,8 +380,8 @@
           <button class="btn sm ghost" onclick="A.exportCsv()">${icon('download')} تصدير Excel (CSV)</button>
         </div>
       </div>
-      <div class="card"><table class="tbl"><thead><tr><th>الطالب</th><th>الإيميل</th><th>الموبايل</th><th>الجهاز</th><th>آخر ظهور</th><th>الحالة</th><th>امتحانات</th><th>المتوسط</th><th>XP</th><th></th></tr></thead>
-        <tbody>${rows || '<tr><td colspan="10" class="empty">مفيش نتايج</td></tr>'}</tbody></table></div>`;
+      <div class="card"><table class="tbl"><thead><tr><th>الطالب</th><th>الإيميل</th><th>الموبايل</th><th>الجهاز</th><th>IP</th><th>آخر ظهور</th><th>الحالة</th><th>امتحانات</th><th>المتوسط</th><th>XP</th><th></th></tr></thead>
+        <tbody>${rows || '<tr><td colspan="11" class="empty">مفيش نتايج</td></tr>'}</tbody></table></div>`;
   }
 
   async function vStaff() {
@@ -409,6 +412,32 @@
           ${log.length ? `<div class="xs mut" style="margin-top:10px"><b>آخر عملياته:</b> ${log.map(a => `${esc(a.action)} (${new Date(a.created_at).toLocaleString('ar-EG')})`).join(' · ')}</div>` : ''}
         </div>`;
       }).join('') : '<div class="card"><div class="empty">مفيش أعضاء فريق غير حسابك</div></div>'}`;
+  }
+
+  async function vGrades() {
+    const [rows, profs] = await Promise.all([Store.allResults(), Store.allProfiles()]);
+    const pm = {}; profs.forEach(p => { pm[String(p.id)] = p; });
+    const dur = (s) => { s = Math.max(0, Math.round(Number(s) || 0)); const m = Math.floor(s / 60), r = s % 60; return m ? `${m} د ${r} ث` : `${r} ث`; };
+    const list = rows.map(r => {
+      const items = Array.isArray(r.answers) ? r.answers : [];
+      const total = Number(r.total) || items.length;
+      const answered = items.length ? items.filter(i => Number(i.pick) >= 0).length : (Number(r.answered) || 0);
+      return { r, p: pm[String(r.user_id)] || {}, total, answered, blank: Math.max(0, total - answered) };
+    });
+    window.__grades = list;
+    const body = (l) => l.map(x => `<tr data-q="${esc(((x.p.full_name || '') + ' ' + (x.p.username || '') + ' ' + (x.r.title || '')).toLowerCase())}">
+      <td><b>${esc(x.p.full_name || x.p.display_name || 'طالب')}</b>${x.p.username ? `<div class="xs mut ltr">@${esc(x.p.username)}</div>` : ''}</td>
+      <td>${esc(x.r.title || '')}<div class="xs mut">${esc(x.r.subject || '')}</div></td>
+      <td class="xs">${new Date(x.r.created_at).toLocaleString('ar-EG')}</td>
+      <td class="num">${dur(x.r.seconds)}</td>
+      <td class="num">${x.answered} / ${x.total}</td>
+      <td class="num">${x.blank}</td>
+      <td class="num"><b>${Number(x.r.score) || 0} / ${x.total}</b> <span class="xs mut">(${Number(x.r.percent) || 0}%)</span></td></tr>`).join('');
+    return `<div class="phead"><h2>${icon('file-text')} الدرجات</h2><div class="sub">كل تسليم لكل طالب: الامتحان، وقت الانتهاء، المدة، كام سؤال جاوب وكام ساب فاضي</div></div>
+      <div class="card" style="margin-bottom:12px"><input class="input" id="gradeQ" placeholder="ابحث باسم الطالب أو الامتحان" oninput="(function(v){document.querySelectorAll('#gradeBody tr').forEach(function(t){t.style.display=t.dataset.q.indexOf(v.toLowerCase())>=0?'':'none'})})(this.value)"></div>
+      <div class="card" style="overflow:auto"><table class="tbl"><thead><tr><th>الطالب</th><th>الامتحان</th><th>انتهى في</th><th>المدة</th><th>جاوب</th><th>فاضي</th><th>الدرجة</th></tr></thead>
+      <tbody id="gradeBody">${body(list) || ''}</tbody></table>
+      ${list.length ? '' : '<div class="empty">مفيش تسليمات لسه</div>'}</div>`;
   }
 
   async function vAudit() {
@@ -657,7 +686,8 @@
 ,
     stuSearch(v) { STU_Q = v; const m = document.getElementById('adm-main') || document.querySelector('.adm-main'); render(); },
     async student(id) {
-      const [profs, results] = await Promise.all([Store.allProfiles(), Store.allResults()]);
+      const [profs, results, ipRows] = await Promise.all([Store.allProfiles(), Store.allResults(), Store.allIps().catch(() => [])]);
+      const ipr = ipRows.find(x => String(x.user_id) === String(id)) || {};
       const p = profs.find(x => String(x.id) === String(id)); if (!p) return;
       const rs = results.filter(r => String(r.user_id) === String(id));
       const st = statusOf(p);
@@ -679,6 +709,9 @@
           <div><div class="xs mut">الحالة</div><b>${st.t}</b></div>
           <div><div class="xs mut">الجهاز</div><b class="xs">${esc(p.device_info || '—')}</b></div>
           <div><div class="xs mut">آخر ظهور</div><b class="xs">${seenText(p.last_seen)}</b></div>
+          <div><div class="xs mut">IP آخر دخول</div><b class="ltr">${esc(ipr.last_ip || '—')}</b></div>
+          <div><div class="xs mut">IP أول دخول</div><b class="ltr">${esc(ipr.signup_ip || '—')}</b></div>
+          <div><div class="xs mut">عدد مرات الدخول</div><b class="num">${nf(ipr.logins || 0)}</b></div>
           <div><div class="xs mut">XP</div><b class="num">${nf(p.xp || 0)}</b></div>
         </div>
         <div class="card" style="margin-top:12px"><b class="sm">التقدم في المواد</b>
@@ -793,7 +826,7 @@
     if (!Store.user) { document.body.innerHTML = loginView(); paint(); return; }
     if (!Store.isAdmin()) { document.body.innerHTML = deniedView(); paint(); return; }
     if (!Store.content()) await Store.loadContent();
-    const views = { overview: vOverview, subjects: vSubjects, questions: vQuestions, exams: vExams, students: vStudents, staff: vStaff, tutor: vTutor, reports: vReports, audit: vAudit, settings: vSettings };
+    const views = { overview: vOverview, subjects: vSubjects, questions: vQuestions, exams: vExams, students: vStudents, grades: vGrades, staff: vStaff, tutor: vTutor, reports: vReports, audit: vAudit, settings: vSettings };
     let content = '';
     try { content = await (views[TAB] || vOverview)(); } catch (e) { content = `<div class="card"><div class="empty">خطأ: ${esc(e.message)}</div></div>`; }
     if (my !== renderSeq) return;                 // a newer tab click took over

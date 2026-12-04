@@ -193,6 +193,7 @@ window.Store = (function () {
       }
       sb.auth.onAuthStateChange(async (ev, session) => {
         state.user = session ? session.user : null;
+        if (state.user) touchLogin();
         if (state.user) await loadProfile(); else state.profile = null;
         if (window.App && window.App.onAuthChange) window.App.onAuthChange();
       });
@@ -342,6 +343,21 @@ window.Store = (function () {
       created_at: new Date().toISOString()
     }, r);
     return db.insert('results', row);
+  }
+  function touchLogin() {
+    try {
+      if (!cloud || !state.user) return;
+      const k = 'hs3:ip:' + state.user.id, n = Date.now();
+      if (n - Number(sessionStorage.getItem(k) || 0) < 6e5) return;
+      sessionStorage.setItem(k, String(n));
+      sb.rpc('touch_login').then(() => {}, () => {});
+    } catch (e) {}
+  }
+  async function allIps() { const { data } = await sb.from('user_ips').select('*'); return data || []; }
+  async function submitExam(examId, title, subject, answers, seconds) {
+    const { data, error } = await sb.rpc('submit_exam', { p_exam_id: examId, p_title: title, p_subject: subject, p_answers: answers, p_seconds: seconds });
+    if (error) throw error;
+    return data;
   }
   async function myResults() {
     if (!state.user) return [];
@@ -1077,7 +1093,7 @@ window.Store = (function () {
     blockUser, unblockUser, myBlocks, mfaEnrollTOTP, mfaVerifyTOTP, mfaUnenroll, mfaFactors,
     get user() { return state.user; }, get profile() { return state.profile; }, isAdmin,
     loadContent, content, subject, exam, question, questionsOf, chaptersOf, questionsOfChapter, questionsOfSubject,
-    saveResult, myResults, allResults, leaderboard,
+    saveResult, submitExam, allIps, touchLogin, myResults, allResults, leaderboard,
     recordAnswers, myMistakes, resolveMistake,
     myBookmarks, toggleBookmark,
     getPlan, addPlanItem, removePlanItem, togglePlanItem,
