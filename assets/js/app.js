@@ -476,13 +476,20 @@
     }, 1000);
   }
 
-  let lastAutosave = 0;
+  let lastAutosave = 0, saveInflight = null;
   async function autosaveAttempt(force) {
     if (!EX || !Store.isCloud || !Store.user) return;
+    if (saveInflight) { if (force) await saveInflight; else return; }
+    if (!EX) return;
     const now = Date.now();
     if (!force && now - lastAutosave < 8000) return;
     lastAutosave = now;
-    try { EX.rowId = await Store.saveAttempt(EX, EX.rowId); } catch (e) { console.error('autosave', e); }
+    const ex = EX;
+    saveInflight = Store.saveAttempt(ex, ex.rowId)
+      .then(id => { if (id) ex.rowId = id; })
+      .catch(e => console.error('autosave', e))
+      .finally(() => { saveInflight = null; });
+    if (force) await saveInflight;
   }
 
   function pick(j) { const q = EX.questions[EX.idx]; EX.answers[q.id] = j; paintQ(); autosaveAttempt(false); }
