@@ -857,13 +857,22 @@
       <div class="phead"><h2>${icon('user')} صفحة الحساب</h2></div>
       <div class="grid g3">
         <div class="card" style="text-align:center">
-          <div class="avatar lg" style="margin:0 auto 10px">${esc(String(p.full_name || 'ط').charAt(0).toUpperCase())}</div>
-          <h3>${esc(p.full_name || '')}</h3>
+          <div class="avatar lg av-pick" style="margin:0 auto 10px" onclick="document.getElementById('avFile').click()" title="تغيير الصورة">
+            ${p.avatar_url ? `<img src="${esc(p.avatar_url)}" alt="" style="width:100%;height:100%;border-radius:50%;object-fit:cover">` : esc(String(p.full_name || 'ط').charAt(0).toUpperCase())}
+          </div>
+          <input type="file" id="avFile" accept="image/*" style="display:none" onchange="App.uploadAvatar(this)">
+          <button class="btn sm ghost" onclick="document.getElementById('avFile').click()">${icon('camera')} ${p.avatar_url ? 'تغيير الصورة' : 'إضافة صورة'}</button>
+          <h3 style="margin-top:10px">${esc(p.full_name || '')}</h3>
           <div class="sm mut">${esc((Store.user || {}).email || '')}</div>
           <div class="row" style="justify-content:center;margin-top:10px"><span class="chip on">${icon('crown')} المستوى ${level}</span></div>
           <div class="bar" style="margin-top:14px"><i style="width:${(xp % 500) / 5}%"></i></div>
           <div class="xs mut" style="margin-top:6px">${toNext} XP للمستوى ${level + 1}</div>
           <button class="btn sm ghost" style="margin-top:14px" onclick="App.editName()">${icon('pencil')} تعديل الاسم</button>
+          <label class="field" style="text-align:start;margin-top:14px"><span>رقم الموبايل (اختياري)</span>
+            <input id="accPhone" class="ltr" inputmode="tel" placeholder="01xxxxxxxxx" value="${esc(p.phone || '')}">
+          </label>
+          <div class="xs mut" style="text-align:start;margin-top:-4px">مش إجباري. بيظهر للإدارة بس ومش بيظهر لأي طالب تاني.</div>
+          <button class="btn sm ghost" style="margin-top:8px;width:100%" onclick="App.savePhone()">${icon('save')} حفظ الرقم</button>
         </div>
         <div class="card">
           <div class="card-h"><h3>${icon('bar-chart-3')} إحصائياتي</h3></div>
@@ -886,6 +895,48 @@
           <div class="xs mut" style="margin-top:6px">الإجابة: ${esc(q.options[q.correct])}</div></div>`; }).join('')
           : `<div class="empty">${icon('bookmark')}<div>مفيش أسئلة محفوظة. اضغط أيقونة الحفظ وإنت بتحل.</div></div>`}
       </div>`;
+  }
+
+  /* ---------- avatar + phone ---------- */
+  async function uploadAvatar(input) {
+    const f = input && input.files && input.files[0];
+    if (!f) return;
+    if (!/^image\//.test(f.type)) { alert('اختار صورة من نوع صورة (JPG/PNG).'); return; }
+    try {
+      const blob = await shrinkImage(f, 320);
+      const url = await Store.uploadAvatar(blob);
+      if (Store.profile) Store.profile.avatar_url = url;
+      toast('تم تحديث الصورة');
+      render();
+    } catch (e) {
+      alert('مش قدرنا نرفع الصورة: ' + (e.message || e));
+    }
+  }
+  function shrinkImage(file, size) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      const url = URL.createObjectURL(file);
+      img.onload = () => {
+        const c = document.createElement('canvas');
+        const r = Math.min(size / img.width, size / img.height, 1);
+        c.width = Math.round(img.width * r); c.height = Math.round(img.height * r);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        c.toBlob(b => b ? resolve(b) : reject(new Error('تحويل الصورة فشل')), 'image/jpeg', 0.86);
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('الصورة مش مقروءة')); };
+      img.src = url;
+    });
+  }
+  async function savePhone() {
+    const el = document.getElementById('accPhone');
+    if (!el) return;
+    const v = String(el.value || '').trim();
+    if (v && !/^[0-9+\-\s()]{6,20}$/.test(v)) { alert('اكتب رقم موبايل صحيح أو سيب الخانة فاضية.'); return; }
+    try {
+      await Store.updateProfile({ phone: v || null });
+      toast(v ? 'تم حفظ رقم الموبايل' : 'تم مسح الرقم');
+    } catch (e) { alert('مش قدرنا نحفظ: ' + (e.message || e)); }
   }
 
   /* ---------- auth ---------- */
@@ -1014,7 +1065,8 @@
     const map = {
       home: viewHome, bank: viewBank, exams: viewExams, exam: viewExam, result: viewResult,
       analysis: viewAnalysis, schedule: viewSchedule, mistakes: viewMistakes, tutor: viewTutor,
-      leaderboard: viewLeaderboard, library: viewLibrary, settings: viewSettings, account: viewAccount
+      leaderboard: viewLeaderboard, library: viewLibrary, settings: viewSettings, account: viewAccount,
+      uploadAvatar, savePhone
     };
     const fn = map[r.name] || viewHome;
     const cc = Store.content() || {};
