@@ -45,7 +45,10 @@
     ['subjects', 'المواد والأبواب', 'layers'],
     ['questions', 'بنك الأسئلة', 'library-big'],
     ['exams', 'الامتحانات', 'file-text'],
-    ['students', 'الطلاب والنتائج', 'users'],
+    ['students', 'الطلاب', 'users'],
+    ['staff', 'فريق الإدارة', 'shield-check'],
+    ['reports', 'بلاغات الأسئلة', 'flag'],
+    ['audit', 'سجل العمليات', 'history'],
     ['settings', 'الإعدادات', 'settings']
   ];
   function shell(content) {
@@ -181,18 +184,110 @@
       </tbody></table></div>`;
   }
 
+  let STU_Q = '';
+
+  function statusOf(p) {
+    if (p.blocked) return { k: 'blocked', t: 'محظور' };
+    if (p.suspended_until && new Date(p.suspended_until).getTime() > Date.now()) return { k: 'susp', t: 'موقوف مؤقتًا' };
+    return { k: 'ok', t: 'نشط' };
+  }
+  function seenText(ts) {
+    if (!ts) return '—';
+    const mins = Math.round((Date.now() - new Date(ts).getTime()) / 60000);
+    if (mins < 2) return 'الآن';
+    if (mins < 60) return `قبل ${mins} دقيقة`;
+    if (mins < 1440) return `قبل ${Math.round(mins / 60)} ساعة`;
+    return `قبل ${Math.round(mins / 1440)} يوم`;
+  }
+
   async function vStudents() {
     const [profs, results] = await Promise.all([Store.allProfiles(), Store.allResults()]);
-    return `<div class="phead"><h2>${icon('users')} الطلاب والنتائج</h2><div class="sub">${profs.length} حساب</div></div>
-      <div class="card"><table class="tbl"><thead><tr><th>الطالب</th><th>الإيميل</th><th>الدور</th><th>الامتحانات</th><th>المتوسط</th><th>XP</th></tr></thead><tbody>
-        ${profs.map(p => {
-          const rs = results.filter(r => String(r.user_id) === String(p.id));
-          const avg = rs.length ? Math.round(rs.reduce((a, r) => a + Number(r.percent || 0), 0) / rs.length) : 0;
-          return `<tr><td><b>${esc(p.full_name || '—')}</b></td><td class="mut ltr" style="font-size:12px">${esc(p.email || '')}</td>
-            <td><span class="badge ${p.role === 'admin' ? 'p' : ''}">${p.role === 'admin' ? 'أدمن' : 'طالب'}</span></td>
-            <td class="num">${rs.length}</td><td class="num">${avg}%</td><td class="num">${nf(p.xp || 0)}</td></tr>`;
-        }).join('') || '<tr><td colspan="6" class="empty">مفيش حسابات</td></tr>'}
+    const q = (STU_Q || '').trim().toLowerCase();
+    const list = profs.filter(p => !q || String(p.full_name || '').toLowerCase().includes(q) || String(p.email || '').toLowerCase().includes(q) || String(p.id).toLowerCase().includes(q));
+    const rows = list.map(p => {
+      const rs = results.filter(r => String(r.user_id) === String(p.id));
+      const avg = rs.length ? Math.round(rs.reduce((a, r) => a + Number(r.percent || 0), 0) / rs.length) : 0;
+      const st = statusOf(p);
+      return `<tr>
+        <td><b>${esc(p.full_name || '—')}</b><div class="xs mut ltr">${esc(String(p.id).slice(0, 8))}</div></td>
+        <td class="ltr" style="font-size:12px">${esc(p.email || '')}</td>
+        <td class="xs">${esc(p.device_info || '—')}</td>
+        <td class="xs">${seenText(p.last_seen)}</td>
+        <td><span class="badge ${st.k === 'ok' ? 'g' : 'p'}">${st.t}</span></td>
+        <td class="num">${rs.length}</td>
+        <td class="num">${avg}%</td>
+        <td class="num">${nf(p.xp || 0)}</td>
+        <td><button class="btn sm ghost" onclick="A.student('${p.id}')">${icon('eye')} ملف</button></td>
+      </tr>`;
+    }).join('');
+    return `<div class="phead"><h2>${icon('users')} إدارة الطلاب</h2><div class="sub">${profs.length} حساب · ${results.length} نتيجة</div></div>
+      <div class="card" style="margin-bottom:12px">
+        <div class="row wrap" style="gap:8px">
+          <input id="stuQ" class="grow" placeholder="ابحث بالاسم أو الإيميل أو ID" value="${esc(STU_Q)}" oninput="A.stuSearch(this.value)">
+          <button class="btn sm ghost" onclick="A.exportCsv()">${icon('download')} تصدير Excel (CSV)</button>
+        </div>
+      </div>
+      <div class="card"><table class="tbl"><thead><tr><th>الطالب</th><th>الإيميل</th><th>الجهاز</th><th>آخر ظهور</th><th>الحالة</th><th>امتحانات</th><th>المتوسط</th><th>XP</th><th></th></tr></thead>
+        <tbody>${rows || '<tr><td colspan="9" class="empty">مفيش نتايج</td></tr>'}</tbody></table></div>`;
+  }
+
+  async function vStaff() {
+    const profs = await Store.allProfiles();
+    const staff = profs.filter(p => p.role && p.role !== 'student');
+    const audit = await Store.auditList();
+    const permList = [['content', 'إدارة المحتوى'], ['exams', 'الامتحانات'], ['students', 'الطلاب'], ['notify', 'إرسال إشعارات'], ['staff', 'إدارة الفريق']];
+    return `<div class="phead"><h2>${icon('shield-check')} فريق الإدارة</h2><div class="sub">${staff.length} عضو · الصلاحيات بتتطبق على قاعدة البيانات نفسها</div></div>
+      <div class="card" style="margin-bottom:12px">
+        <div class="sm mut">الأدوار: <b>admin</b> (كل الصلاحيات + العمليات الحساسة) · <b>content</b> (محتوى) · <b>exams</b> (امتحانات) · <b>support</b> (طلاب وإشعارات).<br>
+        عشان تضيف عضو: خليه يسجل في الموقع الأول، وبعدها غيّر دوره من هنا.</div>
+      </div>
+      ${staff.length ? staff.map(p => {
+        const perms = p.permissions || {};
+        const log = audit.filter(a => String(a.actor) === String(p.id)).slice(0, 5);
+        return `<div class="card" style="margin-bottom:10px">
+          <div class="row sp wrap" style="gap:10px">
+            <div><b>${esc(p.full_name || '—')}</b><div class="xs mut ltr">${esc(p.email || '')}</div></div>
+            <div class="row wrap" style="gap:6px">
+              <select onchange="A.setRole('${p.id}', this.value)" class="sm">
+                ${[['admin', 'مدير عام'], ['content', 'مدير محتوى'], ['exams', 'مشرف امتحانات'], ['support', 'دعم فني'], ['student', 'طالب (إزالة)']].map(([v, t]) => `<option value="${v}" ${p.role === v ? 'selected' : ''}>${t}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+          <div class="row wrap" style="gap:12px;margin-top:10px">
+            ${permList.map(([k, t]) => `<label class="row xs" style="gap:6px"><input type="checkbox" style="width:auto" ${perms[k] ? 'checked' : ''} onchange="A.setPerm('${p.id}', '${k}', this.checked)"> ${t}</label>`).join('')}
+          </div>
+          ${log.length ? `<div class="xs mut" style="margin-top:10px"><b>آخر عملياته:</b> ${log.map(a => `${esc(a.action)} (${new Date(a.created_at).toLocaleString('ar-EG')})`).join(' · ')}</div>` : ''}
+        </div>`;
+      }).join('') : '<div class="card"><div class="empty">مفيش أعضاء فريق غير حسابك</div></div>'}`;
+  }
+
+  async function vAudit() {
+    const rows = (await Store.auditList()).slice(0, 120);
+    return `<div class="phead"><h2>${icon('history')} سجل العمليات</h2><div class="sub">آخر ${rows.length} عملية إدارية</div></div>
+      <div class="card"><table class="tbl"><thead><tr><th>الوقت</th><th>العضو</th><th>الدور</th><th>العملية</th><th>الهدف</th></tr></thead><tbody>
+        ${rows.map(a => `<tr><td class="xs">${new Date(a.created_at).toLocaleString('ar-EG')}</td>
+          <td class="xs ltr">${esc(a.actor_email || '—')}</td><td class="xs">${esc(a.actor_role || '')}</td>
+          <td><b>${esc(a.action)}</b>${a.details && Object.keys(a.details).length ? `<div class="xs mut">${esc(JSON.stringify(a.details).slice(0, 90))}</div>` : ''}</td>
+          <td class="xs ltr">${esc(a.target || '')}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">مفيش عمليات مسجلة بعد</td></tr>'}
       </tbody></table></div>`;
+  }
+
+  async function vReports() {
+    const [reps, c] = await Promise.all([Store.reportsList(), Store.loadContent()]);
+    const open = reps.filter(r => r.status === 'open');
+    return `<div class="phead"><h2>${icon('flag')} بلاغات الأسئلة</h2><div class="sub">${open.length} بلاغ مفتوح من ${reps.length}</div></div>
+      ${reps.length ? reps.map(r => {
+        const q = (c.questions || []).find(x => String(x.id) === String(r.question_id));
+        return `<div class="card" style="margin-bottom:8px">
+          <div class="row sp"><b>${esc(q ? String(q.text).slice(0, 90) : r.question_id)}</b>
+            <span class="badge ${r.status === 'open' ? 'p' : 'g'}">${r.status === 'open' ? 'مفتوح' : 'تم'}</span></div>
+          ${r.reason ? `<div class="sm mut" style="margin-top:6px">${esc(r.reason)}</div>` : ''}
+          <div class="row" style="gap:8px;margin-top:8px">
+            ${q ? `<button class="btn sm ghost" onclick="A.editQ('${q.id}')">${icon('pencil')} تعديل السؤال</button>` : ''}
+            ${r.status === 'open' ? `<button class="btn sm ghost" onclick="A.closeReport('${r.id}')">${icon('check')} تم الحل</button>` : ''}
+          </div>
+        </div>`;
+      }).join('') : '<div class="card"><div class="empty">مفيش بلاغات</div></div>'}`;
   }
 
   async function vSettings() {
@@ -261,6 +356,12 @@
         <label class="field"><span>الإجابة الصحيحة</span><select id="qmCorrect">${[0, 1, 2, 3].map(i => `<option value="${i}" ${q && q.correct === i ? 'selected' : ''}>${['أ', 'ب', 'ج', 'د'][i]}</option>`).join('')}</select></label>
         <label class="field"><span>الشرح (اختياري)</span><textarea id="qmExpl" style="min-height:60px">${esc(q ? q.explanation || '' : '')}</textarea></label>
         <label class="field row" style="gap:8px"><input type="checkbox" id="qmLtr" style="width:auto" ${q && q.ltr ? 'checked' : ''}><span style="margin:0">سؤال إنجليزي (اتجاه LTR)</span></label>
+        <div class="row" style="gap:8px">
+          <label class="field grow"><span>مستوى الصعوبة</span>
+            <select id="qmDiff">${[['easy', 'سهل'], ['medium', 'متوسط'], ['hard', 'صعب']].map(([v, t]) => `<option value="${v}" ${(q ? q.difficulty : 'medium') === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+          <label class="field grow"><span>النشر</span>
+            <select id="qmPub"><option value="1" ${!q || q.active !== false ? 'selected' : ''}>منشور</option><option value="0" ${q && q.active === false ? 'selected' : ''}>مسودة</option></select></label>
+        </div>
         <button class="btn primary" style="width:100%" onclick="A.saveQ(${q ? `'${q.id}'` : 'null'},this)">${icon('check')} حفظ</button>
       </div>`;
       document.body.appendChild(el); paint();
@@ -273,10 +374,12 @@
       const row = {
         subject: $('#qmSubj').value, chapter: $('#qmChap').value, text: $('#qmText').value.trim(),
         options: [0, 1, 2, 3].map(i => $('#qmO' + i).value.trim()), correct: Number($('#qmCorrect').value),
-        explanation: $('#qmExpl').value.trim(), ltr: $('#qmLtr').checked, difficulty: 'medium', active: true
+        explanation: $('#qmExpl').value.trim(), ltr: $('#qmLtr').checked,
+        difficulty: ($('#qmDiff') || {}).value || 'medium', active: ($('#qmPub') || {}).value !== '0'
       };
       if (!row.text || row.options.some(o => !o)) return toast('اكمل نص السؤال والاختيارات');
       if (id) await Store.updateQuestion(id, row); else await Store.addQuestion(row);
+      await Store.logAdmin(id ? 'تعديل سؤال' : 'إضافة سؤال', row.chapter || '', { difficulty: row.difficulty });
       btn.closest('.modal-bg').remove(); await Store.loadContent(true); toast('تم الحفظ'); render();
     },
     importModal() {
@@ -310,6 +413,14 @@
           <label class="field grow"><span>عدد الأسئلة</span><input id="exCount" type="number" value="10" min="1"></label>
         </div>
         <label class="field"><span>الفصل (اختياري)</span><select id="exChap"><option value="">كل الفصول</option></select></label>
+        <div class="row" style="gap:8px">
+          <label class="field grow"><span>عدد المحاولات (0 = بلا حد)</span><input id="exAtt" type="number" value="0" min="0"></label>
+          <label class="field grow"><span>تمديد (دقائق)</span><input id="exExtra" type="number" value="0" min="0"></label>
+        </div>
+        <div class="row" style="gap:8px">
+          <label class="field grow"><span>يفتح في (اختياري)</span><input id="exFrom" type="datetime-local"></label>
+          <label class="field grow"><span>يقفل في (اختياري)</span><input id="exTo" type="datetime-local"></label>
+        </div>
         <button class="btn primary" style="width:100%" onclick="A.saveEx(this)">${icon('check')} إنشاء الامتحان</button>
         <div class="xs mut center" style="margin-top:8px">هيتم اختيار الأسئلة عشوائيًا من الفصل المحدد</div>
       </div>`;
@@ -327,8 +438,118 @@
       let pool = c.questions.filter(q => q.subject === subject && (!chap || q.chapter === chap));
       pool = pool.sort(() => Math.random() - .5).slice(0, count);
       if (!pool.length) return toast('مفيش أسئلة كافية');
-      await Store.addExam({ id: 'ex' + Date.now().toString(36), subject, title, minutes, type: 'model', question_ids: pool.map(q => q.id), published: true });
+      const attempts = Number($('#exAtt').value) || 0;
+      const extra = Number($('#exExtra').value) || 0;
+      const from = $('#exFrom').value ? new Date($('#exFrom').value).toISOString() : null;
+      const to = $('#exTo').value ? new Date($('#exTo').value).toISOString() : null;
+      await Store.addExam({ id: 'ex' + Date.now().toString(36), subject, title, minutes, type: 'model', question_ids: pool.map(q => q.id), published: true, attempts, extra_minutes: extra, starts_at: from, ends_at: to, status: 'published' });
+      await Store.logAdmin('إنشاء امتحان', title, { subject, minutes, count: pool.length, attempts });
       btn.closest('.modal-bg').remove(); await Store.loadContent(true); toast('تم إنشاء الامتحان'); render();
+    }
+,
+    stuSearch(v) { STU_Q = v; const m = document.getElementById('adm-main') || document.querySelector('.adm-main'); render(); },
+    async student(id) {
+      const [profs, results] = await Promise.all([Store.allProfiles(), Store.allResults()]);
+      const p = profs.find(x => String(x.id) === String(id)); if (!p) return;
+      const rs = results.filter(r => String(r.user_id) === String(id));
+      const st = statusOf(p);
+      const c = Store.content() || {};
+      const bySubject = {};
+      rs.forEach(r => { const k = r.subject || '—'; bySubject[k] = bySubject[k] || { n: 0, sum: 0 }; bySubject[k].n++; bySubject[k].sum += Number(r.percent || 0); });
+      const el = document.createElement('div'); el.className = 'modal-bg';
+      el.onclick = e => { if (e.target === el) el.remove(); };
+      el.innerHTML = `<div class="modal" style="max-width:640px">
+        <div class="row sp" style="margin-bottom:12px"><h3>${esc(p.full_name || 'طالب')}</h3>
+          <button class="iconbtn" onclick="this.closest('.modal-bg').remove()">${icon('x')}</button></div>
+        <div class="row wrap sm" style="gap:14px">
+          <div><div class="xs mut">الإيميل</div><b class="ltr">${esc(p.email || '')}</b></div>
+          <div><div class="xs mut">الحالة</div><b>${st.t}</b></div>
+          <div><div class="xs mut">الجهاز</div><b class="xs">${esc(p.device_info || '—')}</b></div>
+          <div><div class="xs mut">آخر ظهور</div><b class="xs">${seenText(p.last_seen)}</b></div>
+          <div><div class="xs mut">XP</div><b class="num">${nf(p.xp || 0)}</b></div>
+        </div>
+        <div class="card" style="margin-top:12px"><b class="sm">التقدم في المواد</b>
+          ${Object.keys(bySubject).length ? Object.keys(bySubject).map(k => {
+            const v = bySubject[k]; const avg = Math.round(v.sum / v.n);
+            const nm = ((c.subjects || []).find(s => s.slug === k) || {}).name || k;
+            return `<div class="row sp sm" style="margin-top:6px"><span>${esc(nm)}</span><span class="num">${avg}% · ${v.n} امتحان</span></div>`;
+          }).join('') : '<div class="xs mut">مفيش امتحانات بعد</div>'}
+        </div>
+        <div class="card" style="margin-top:10px"><b class="sm">سجل الامتحانات</b>
+          ${rs.length ? rs.slice(0, 8).map(r => `<div class="row sp xs" style="margin-top:6px"><span>${esc(r.title || r.exam_id || '')}</span><span class="num">${r.score}/${r.total} · ${r.percent}%</span></div>`).join('') : '<div class="xs mut">مفيش</div>'}
+        </div>
+        <label class="field" style="margin-top:10px"><span>ملاحظات إدارية (داخلية)</span>
+          <textarea id="stNotes" style="min-height:60px">${esc(p.admin_notes || '')}</textarea></label>
+        <div class="row wrap" style="gap:8px">
+          <button class="btn sm primary" onclick="A.saveNotes('${p.id}', this)">${icon('check')} حفظ الملاحظات</button>
+          <button class="btn sm ghost" onclick="A.notifyStudent('${p.id}')">${icon('bell')} إرسال إشعار</button>
+          ${p.blocked ? `<button class="btn sm ghost" onclick="A.block('${p.id}', false)">${icon('unlock')} فك الحظر</button>`
+                      : `<button class="btn sm danger" onclick="A.block('${p.id}', true)">${icon('ban')} حظر الحساب</button>`}
+          <button class="btn sm ghost" onclick="A.suspend('${p.id}')">${icon('clock')} إيقاف ٧ أيام</button>
+        </div>
+      </div>`;
+      document.body.appendChild(el); paint();
+    },
+    async saveNotes(id, btn) {
+      const notes = document.getElementById('stNotes').value;
+      await Store.updateStudent(id, { admin_notes: notes });
+      await Store.logAdmin('حفظ ملاحظات إدارية', id, {});
+      toast('تم الحفظ'); btn.closest('.modal-bg').remove(); render();
+    },
+    async block(id, on) {
+      const reason = on ? (window.prompt('سبب الحظر (اختياري):') || '') : '';
+      await Store.updateStudent(id, { blocked: on, blocked_reason: on ? reason : null });
+      await Store.logAdmin(on ? 'حظر حساب' : 'فك حظر حساب', id, { reason });
+      toast(on ? 'تم الحظر' : 'تم فك الحظر');
+      document.querySelectorAll('.modal-bg').forEach(m => m.remove()); render();
+    },
+    async suspend(id) {
+      const until = new Date(Date.now() + 7 * 864e5).toISOString();
+      await Store.updateStudent(id, { suspended_until: until });
+      await Store.logAdmin('إيقاف مؤقت ٧ أيام', id, { until });
+      toast('تم الإيقاف ٧ أيام');
+      document.querySelectorAll('.modal-bg').forEach(m => m.remove()); render();
+    },
+    async notifyStudent(id) {
+      const title = window.prompt('عنوان الإشعار:'); if (!title) return;
+      const body = window.prompt('نص الإشعار (اختياري):') || '';
+      await Store.sendNotification({ user_id: id, title, body });
+      await Store.logAdmin('إرسال إشعار', id, { title });
+      toast('تم الإرسال');
+    },
+    async setRole(id, role) {
+      await Store.updateStudent(id, { role });
+      await Store.logAdmin('تغيير دور عضو', id, { role });
+      toast('تم تحديث الدور'); render();
+    },
+    async setPerm(id, perm, on) {
+      const profs = await Store.allProfiles();
+      const p = profs.find(x => String(x.id) === String(id)); if (!p) return;
+      const perms = Object.assign({}, p.permissions || {}); perms[perm] = !!on;
+      await Store.updateStudent(id, { permissions: perms });
+      await Store.logAdmin('تعديل صلاحية', id, { perm, on });
+      toast('تم تحديث الصلاحيات');
+    },
+    async closeReport(id) {
+      await Store.updateReport(id, 'resolved');
+      await Store.logAdmin('إغلاق بلاغ سؤال', id, {});
+      toast('تم'); render();
+    },
+    editQ(id) { document.querySelectorAll('.modal-bg').forEach(m => m.remove()); A.qModal(id); },
+    async exportCsv() {
+      const [profs, results] = await Promise.all([Store.allProfiles(), Store.allResults()]);
+      const head = ['الاسم', 'الإيميل', 'ID', 'الدور', 'الحالة', 'الجهاز', 'آخر ظهور', 'XP', 'عدد الامتحانات', 'المتوسط'];
+      const lines = [head.join(',')];
+      profs.forEach(p => {
+        const rs = results.filter(r => String(r.user_id) === String(p.id));
+        const avg = rs.length ? Math.round(rs.reduce((a, r) => a + Number(r.percent || 0), 0) / rs.length) : 0;
+        const row = [p.full_name || '', p.email || '', p.id, p.role || 'student', statusOf(p).t, p.device_info || '', p.last_seen || '', p.xp || 0, rs.length, avg + '%'];
+        lines.push(row.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(','));
+      });
+      const blob = new Blob(['\ufeff' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = 'students.csv'; a.click();
+      await Store.logAdmin('تصدير بيانات الطلاب', 'students.csv', { rows: profs.length });
     }
   };
   window.A = A;
@@ -337,7 +558,7 @@
     if (!Store.user) { document.body.innerHTML = loginView(); paint(); return; }
     if (!Store.isAdmin()) { document.body.innerHTML = deniedView(); paint(); return; }
     if (!Store.content()) await Store.loadContent();
-    const views = { overview: vOverview, subjects: vSubjects, questions: vQuestions, exams: vExams, students: vStudents, settings: vSettings };
+    const views = { overview: vOverview, subjects: vSubjects, questions: vQuestions, exams: vExams, students: vStudents, staff: vStaff, reports: vReports, audit: vAudit, settings: vSettings };
     let content = '';
     try { content = await (views[TAB] || vOverview)(); } catch (e) { content = `<div class="card"><div class="empty">خطأ: ${esc(e.message)}</div></div>`; }
     document.body.innerHTML = shell(content);
