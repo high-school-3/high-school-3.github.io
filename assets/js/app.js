@@ -51,6 +51,7 @@
     ['chat', 'المحادثة', 'message-circle'],
     ['mistakes', 'مراجعة الأخطاء', 'rotate-ccw'],
     ['tutor', 'المدرس الذكي', 'bot'],
+    ['calc', 'الآلة الحاسبة', 'calculator'],
     ['leaderboard', 'لوحة الترتيب', 'trophy'],
     ['library', 'المكتبة التعليمية', 'book-open'],
     ['settings', 'الإعدادات', 'settings']
@@ -101,6 +102,20 @@
 
   /* ---------- charts (lazy) ---------- */
   const CHARTLIB = { loaded: false, loading: null };
+  let CALC_LOADED = null;
+  function loadCalc() {
+    if (window.HS3Calc) return Promise.resolve();
+    if (CALC_LOADED) return CALC_LOADED;
+    CALC_LOADED = new Promise((res, rej) => {
+      const sc = document.createElement('script');
+      sc.src = 'assets/js/calc.js?v=1';
+      sc.onload = () => res();
+      sc.onerror = () => { CALC_LOADED = null; rej(new Error('calc failed')); };
+      document.head.appendChild(sc);
+    });
+    return CALC_LOADED;
+  }
+
   function loadChart() {
     if (CHARTLIB.loaded) return Promise.resolve();
     if (CHARTLIB.loading) return CHARTLIB.loading;
@@ -383,7 +398,7 @@
       if (used >= e.attempts) return toast(`وصلت للحد الأقصى (${e.attempts} محاولة)`);
     }
     const qs = Store.questionsOf(e.question_ids);
-    EX = { id: e.id, title: e.title, subject: e.subject, minutes: (e.minutes || 15) + (e.extra_minutes || 0), questions: shuffle(qs), practice: false, answers: {}, idx: 0, left: ((e.minutes || 15) + (e.extra_minutes || 0)) * 60, t0: Date.now(), rowId: null };
+    EX = { id: e.id, title: e.title, subject: e.subject, minutes: (e.minutes || 15) + (e.extra_minutes || 0), questions: shuffle(qs), practice: false, answers: {}, idx: 0, left: ((e.minutes || 15) + (e.extra_minutes || 0)) * 60, t0: Date.now(), rowId: null, calculator: !!(e.calculator_enabled || (e.settings && e.settings.calculator_enabled)) };
     go('exam/' + e.id);
   }
   function startPractice(cid) {
@@ -1317,6 +1332,30 @@
       </div>`;
   }
 
+  /* ---------- calculator ---------- */
+  function viewCalc() {
+    // ممنوع أثناء الامتحان إلا لو الأدمن فعّلها للامتحان ده
+    if (EX && !EX.calculator) {
+      return `<div class="card"><div class="empty">${icon('calculator')}<div>الآلة الحاسبة مقفولة أثناء الامتحان</div><small>الأدمن يقدر يفعّلها لامتحانات معينة</small><button class="btn primary" style="margin-top:12px" onclick="App.go('exam')">ارجع للامتحان</button></div></div>`;
+    }
+    setTimeout(() => { loadCalc().then(() => window.HS3Calc && window.HS3Calc.mount()).catch(() => toast('مش قادر أحمّل الآلة الحاسبة')); }, 0);
+    return `<div class="calc-page">
+      <div class="card calc-card" dir="ltr">
+        <div class="calc-screen">
+          <div class="calc-topbar"><span id="calcShiftTag"></span><span id="calcHypTag"></span><span id="calcMemTag"></span><span id="calcModeTag">DEG</span></div>
+          <div class="calc-expr" id="calcExpr"></div>
+          <div class="calc-ans" id="calcAns">0</div>
+        </div>
+        <div class="calc-pad" id="calcPad"></div>
+      </div>
+      <div class="card calc-histcard">
+        <div class="card-h"><h3>${icon('history')} السجل</h3><span class="link" onclick="document.getElementById('calcHist').innerHTML=''">مسح</span></div>
+        <div class="calc-hist" id="calcHist"></div>
+        <div class="xs mut" style="margin-top:8px">اضغط على أي نتيجة عشان ترجعها · الكيبورد شغال (أرقام، + − * / ^ ! % ، Enter يساوي، Backspace مسح، Esc تصفير، p = π ، e = e ، s/c/t للدوال المثلثية)</div>
+      </div>
+    </div>`;
+  }
+
   /* ---------- library ---------- */
   async function viewLibrary(param) {
     const subs = Store.content().subjects;
@@ -2134,10 +2173,12 @@
     if (my !== renderSeq) return;                 // a newer navigation took over
     destroyCharts();
     if (r.name !== currentRoute) { currentRoute = r.name; }
+    if (r.name !== 'calc' && window.HS3Calc) window.HS3Calc.unmount();
     const map = {
       home: viewHome, bank: viewBank, exams: viewExams, exam: viewExam, result: viewResult,
       analysis: viewAnalysis, schedule: viewSchedule, mistakes: viewMistakes, tutor: viewTutor,
       leaderboard: viewLeaderboard, library: viewLibrary, settings: viewSettings, account: viewAccount,
+      calc: viewCalc,
       chat: viewChat, u: () => viewPublicProfile(r.param)
     };
     const fn = map[r.name] || viewHome;
