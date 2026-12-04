@@ -1966,10 +1966,10 @@
       } else {
         Store.loginGuard(em);
         Store.setRemember($('#auRemember') ? $('#auRemember').checked : true);
-        try { await Store.signIn(email, pass); Store.loginReset(em); }
+        try { await withTimeout(Store.signIn(email, pass), 25000); Store.loginReset(em); }
         catch (e) { Store.loginFailed(em); throw e; }
       }
-      await Store.loadContent(true);
+      try { await withTimeout(Store.loadContent(true), 20000); } catch (e) {}
       go('home'); render();
     } catch (e) { fail(e.message || 'حصل خطأ'); }
   }
@@ -2168,7 +2168,8 @@
       document.body.classList.toggle('no-copy', true);
       paint(); return;
     }
-    try { if (!Store.content()) await Store.loadContent(); }
+    const provisional = Store.profile && Store.profile._provisional;
+    try { if (!Store.content() && !provisional) await withTimeout(Store.loadContent(), 8000); }
     catch (e) { console.error('content', e); }
     if (my !== renderSeq) return;                 // a newer navigation took over
     destroyCharts();
@@ -2539,7 +2540,38 @@
     window.addEventListener('error', (e) => console.error('app error', e && e.message));
     window.addEventListener('unhandledrejection', (e) => console.error('app rejection', e && e.reason));
     window.addEventListener('online', () => { if (Store.user) { Store.loadContent(true).then(() => render()).catch(() => {}); } });
-    try { await withTimeout(Store.init(), 15000); } catch (e) { console.error('init', e); }
+    let initOk = false;
+    try { await withTimeout(Store.init(), 15000); initOk = true; } catch (e) { console.error('init', e); }
+    if (!initOk && Store.hasStoredSession && Store.hasStoredSession()) {
+      // جلسة محفوظة موجودة لكن الشبكة بطيئة: منعرضش شاشة الدخول أبدًا.
+      // نفتح الواجهة من الجلسة المحفوظة ونرجّع الاتصال في الخلفية.
+      Store.hydrateFromStoredSession();
+      clearTimeout(watchdog); hideBootFallback();
+      if (!location.hash) location.hash = '#/home';
+      try { await render(); } catch (e) { console.error(e); showFatal(e); }
+      toast('الاتصال بالسيرفر بطيء — بنحاول نرجّعه في الخلفية');
+      let tries = 0;
+      const retry = async () => {
+        tries++;
+        let ok = false;
+        try { await Store.init(); ok = true; } catch (e) { console.error('init retry', tries, e); }
+        if (ok) {
+          if (Store.user) {
+            notifSubscribe();
+            try { await withTimeout(Store.loadContent(true), 20000); } catch (e) {}
+            try { Store.touch(); } catch (e) {}
+            try { await render(); } catch (e) {}
+          } else {
+            try { await render(); } catch (e) {}   // الجلسة انتهت فعلًا → شاشة الدخول
+          }
+          return;
+        }
+        if (tries < 10) setTimeout(retry, 5000);
+        else toast('لسه مفيش اتصال — هنفضل نحاول. افتح الصفحة تاني لما الشبكة تظبط.');
+      };
+      setTimeout(retry, 1500);
+      return;
+    }
     if (!location.hash) location.hash = '#/home';
     try { await render(); } catch (e) { console.error(e); showFatal(e); }
     clearTimeout(watchdog);
