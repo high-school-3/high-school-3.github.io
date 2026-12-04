@@ -29,9 +29,15 @@
     if (prev && prev.k === 'n') { if (prev.v.replace('-', '').replace('.', '').length >= 15) return; prev.v += d; }
     else push({ k: 'n', v: d === '.' ? '0.' : d });
   }
+  function clearAns() {
+    lastV = null;
+    const a = document.querySelector('#calcAns');
+    if (a) { a.textContent = '0'; a.classList.remove('calc-err'); a.style.fontSize = ''; }
+  }
+  function clearAll() { T = []; clearAns(); }
   function del() {
     const prev = T[T.length - 1];
-    if (!prev) return;
+    if (!prev) { clearAns(); return; }
     if (prev.k === 'n' && prev.v.length > 1) prev.v = prev.v.slice(0, -1);
     else T.pop();
   }
@@ -263,7 +269,7 @@
     main: [
       [
         { b: '7', act: () => insNum('7') }, { b: '8', act: () => insNum('8') }, { b: '9', act: () => insNum('9') },
-        { b: 'DEL', cls: 'calc-danger', act: del }, { b: 'AC', cls: 'calc-danger', act: () => { T = []; } },
+        { b: 'DEL', cls: 'calc-danger', act: del }, { b: 'AC', cls: 'calc-danger', act: clearAll },
       ],
       [
         { b: '4', act: () => insNum('4') }, { b: '5', act: () => insNum('5') }, { b: '6', act: () => insNum('6') },
@@ -382,7 +388,7 @@
     else if (k === '%') insPost('%')();
     else if (k === 'Enter' || k === '=') equals();
     else if (k === 'Backspace') del();
-    else if (k === 'Escape' || k === 'Delete') T = [];
+    else if (k === 'Escape' || k === 'Delete') clearAll();
     else if (k === 'p') insConst('pi')();
     else if (k === 'e') insConst('e')();
     else if (k === 's') insFn(shift ? (hyp ? 'asinh' : 'asin') : (hyp ? 'sinh' : 'sin'))();
