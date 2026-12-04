@@ -1065,8 +1065,7 @@
     const map = {
       home: viewHome, bank: viewBank, exams: viewExams, exam: viewExam, result: viewResult,
       analysis: viewAnalysis, schedule: viewSchedule, mistakes: viewMistakes, tutor: viewTutor,
-      leaderboard: viewLeaderboard, library: viewLibrary, settings: viewSettings, account: viewAccount,
-      uploadAvatar, savePhone
+      leaderboard: viewLeaderboard, library: viewLibrary, settings: viewSettings, account: viewAccount
     };
     const fn = map[r.name] || viewHome;
     const cc = Store.content() || {};
@@ -1133,6 +1132,7 @@
     resolve: resolveMistake, ask, submitAuth, signOut: async () => { await Store.signOut(); render(); },
     togglePref(k) { const p = prefs(); setPref(k, p[k] === false ? true : false); render(); },
     openSession, saveSession, toggleSession, editName, saveName, exportData,
+    uploadAvatar, savePhone,
     onAuthChange() { render(); }
   };
   window.App = App;
