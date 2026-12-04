@@ -81,11 +81,15 @@ p{margin:0}
   border-color:color-mix(in srgb,var(--orange) 35%,transparent);box-shadow:inset 0 0 0 1px rgba(255,122,24,.08)}
 .nav i{width:19px;height:19px;flex:none}
 .nav .badge-mini{margin-inline-start:auto;font-size:10.5px;background:rgba(255,122,24,.16);color:var(--orange);border-radius:7px;padding:1px 6px;font-weight:700}
-.promo{margin-top:auto;background:linear-gradient(150deg,rgba(255,122,24,.16),rgba(255,122,24,.03));
-  border:1px solid color-mix(in srgb,var(--orange) 30%,transparent);border-radius:16px;padding:14px;text-align:center}
-.promo .cr{font-size:22px;margin-bottom:4px}
-.promo b{font-size:13.5px;display:block}
-.promo span{font-size:11.5px;color:var(--mut);display:block;margin-top:2px}
+.side-user{margin-top:auto;display:flex;align-items:center;gap:10px;width:100%;background:var(--panel2);border:1px solid var(--line);border-radius:14px;padding:8px 10px;cursor:pointer;transition:border-color .15s;color:var(--txt)}
+.side-user:hover{border-color:var(--orange)}
+.side-user .su-av{width:36px;height:36px;border-radius:50%;background:linear-gradient(145deg,#ff9d2e,#ff5c00);display:grid;place-items:center;font-weight:800;color:#fff;overflow:hidden;flex-shrink:0}
+.side-user .su-av img{width:100%;height:100%;object-fit:cover}
+.side-user .su-info{display:flex;flex-direction:column;min-width:0;flex:1;text-align:start}
+.side-user .su-info b{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.side-user .su-handle{font-size:11px;color:var(--mut);direction:ltr;text-align:end;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.side-user>svg{width:16px;height:16px;color:var(--mut);flex-shrink:0}
+
 
 /* ---------- primitives ---------- */
 .card{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:var(--r);padding:18px;box-shadow:var(--shadow);position:relative}
