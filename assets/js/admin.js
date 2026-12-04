@@ -432,8 +432,9 @@
     const nameOf = (id) => { const p = (profs || []).find(x => String(x.id) === String(id)); return p ? (p.full_name || p.email || 'طالب') : '—'; };
     return `<div class="phead"><h2>${icon('flag')} البلاغات</h2><div class="sub">${openQ + openC} بلاغ مفتوح · ${openQ} أسئلة · ${openC} محادثة</div></div>
       <div class="card-h" style="margin:6px 0 10px"><h3>${icon('message-circle')} بلاغات المحادثة</h3><span class="chip">${creps.length}</span></div>
-      ${creps.length ? creps.map(r => `<div class="card" style="margin-bottom:8px">
-          <div class="row sp"><b>بلاغ عن رسالة ${r.message_id ? '' : '(محذوفة)'}</b>
+      ${creps.length ? creps.map(r => { const TYPES = { spam: 'سبام', harassment: 'تحرش أو إساءة', inappropriate: 'محتوى غير لائق', other: 'أخرى' };
+        return `<div class="card" style="margin-bottom:8px">
+          <div class="row sp"><b>بلاغ عن رسالة ${r.message_id ? '' : '(محذوفة)'} <span class="chip" style="font-size:11px">${esc(TYPES[r.type] || 'أخرى')}</span></b>
             <span class="badge ${r.status === 'open' ? 'p' : 'g'}">${r.status === 'open' ? 'مفتوح' : 'تم'}</span></div>
           <div class="xs mut" style="margin-top:4px">المبلّغ: ${esc(nameOf(r.reporter_id))} · صاحب الرسالة: ${esc(nameOf(r.message_user_id))} · ${new Date(r.created_at).toLocaleString('ar-EG')}</div>
           ${r.message_body ? `<div class="chat-snapshot">${esc(r.message_body)}</div>` : ''}
@@ -443,7 +444,7 @@
             ${r.message_id ? `<button class="btn sm danger" onclick="A.deleteChatMsg('${r.message_id}', '${r.id}')">${icon('trash-2')} حذف الرسالة</button>` : ''}
             ${r.status === 'open' ? `<button class="btn sm ghost" onclick="A.closeChatReport('${r.id}')">${icon('check')} تم الحل</button>` : ''}
           </div>
-        </div>`).join('') : '<div class="card" style="margin-bottom:8px"><div class="empty">مفيش بلاغات محادثة</div></div>'}
+        </div>`; }).join('') : '<div class="card" style="margin-bottom:8px"><div class="empty">مفيش بلاغات محادثة</div></div>'}
       <div class="card-h" style="margin:18px 0 10px"><h3>${icon('file-question')} بلاغات الأسئلة</h3><span class="chip">${reps.length}</span></div>
       ${reps.length ? reps.map(r => {
         const q = (c.questions || []).find(x => String(x.id) === String(r.question_id));

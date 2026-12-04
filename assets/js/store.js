@@ -465,22 +465,78 @@ window.Store = (function () {
   async function updateReport(id, status) { return db.update('question_reports', id, { status: status }); }
 
   /* ---------- chat (public room) ---------- */
-  async function chatList(limit) {
+  async function chatList(limit, channelId) {
     if (!cloud) return L('t:chat', []);
-    const { data, error } = await sb.from('chat_messages').select('*').order('created_at', { ascending: false }).limit(limit || 100);
+    let q = sb.from('chat_messages').select('*').order('created_at', { ascending: false }).limit(limit || 100);
+    if (channelId) q = q.eq('channel_id', channelId);
+    const { data, error } = await q;
     if (error) throw error;
     return (data || []).reverse();
   }
-  async function chatSend(body, imageUrl) {
+  async function chatSend(body, imageUrl, fileInfo, channelId) {
     if (!state.user) throw new Error('لازم تسجل دخول الأول');
     if (!cloud) {
       const rows = L('t:chat', []);
-      const row = { id: uid('chat'), user_id: state.user.id, body: body || null, image_url: imageUrl || null, created_at: new Date().toISOString() };
+      const row = { id: uid('chat'), user_id: state.user.id, body: body || null, image_url: imageUrl || null, channel_id: channelId || 'general', created_at: new Date().toISOString() };
       rows.push(row); S('t:chat', rows); return row;
     }
-    const { data, error } = await sb.from('chat_messages').insert({ user_id: state.user.id, body: body || null, image_url: imageUrl || null }).select().single();
+    const row = { user_id: state.user.id, body: body || null, image_url: imageUrl || null, channel_id: channelId || 'general' };
+    if (fileInfo) { row.file_url = fileInfo.url; row.file_name = fileInfo.name; row.file_size = fileInfo.size; }
+    const { data, error } = await sb.from('chat_messages').insert(row).select().single();
     if (error) throw error;
     return data;
+  }
+  async function chatChannels() {
+    if (!cloud) return [{ id: 'general', name: 'عام', kind: 'text', position: 1 }];
+    const { data, error } = await sb.from('chat_channels').select('*').order('position');
+    if (error) { console.error('channels', error); return [{ id: 'general', name: 'عام', kind: 'text', position: 1 }]; }
+    return data || [];
+  }
+  async function chatCreateChannel(name, kind) {
+    if (!cloud) throw new Error('سحابي فقط');
+    const id = 'ch-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+    const { data, error } = await sb.from('chat_channels').insert({ id, name, kind: kind || 'text', position: 50 }).select().single();
+    if (error) throw error;
+    return data;
+  }
+  async function chatRenameChannel(id, name) {
+    if (!cloud) return;
+    const { error } = await sb.from('chat_channels').update({ name }).eq('id', id);
+    if (error) throw error;
+  }
+  async function chatDeleteChannel(id) {
+    if (!cloud) return;
+    const { error } = await sb.from('chat_channels').delete().eq('id', id);
+    if (error) throw error;
+  }
+  async function chatLatestByChannel() {
+    if (!cloud) return {};
+    const { data, error } = await sb.from('chat_messages').select('channel_id, created_at, user_id').order('created_at', { ascending: false }).limit(300);
+    if (error) return {};
+    const out = {};
+    (data || []).forEach(r => { if (!out[r.channel_id]) out[r.channel_id] = r; });
+    return out;
+  }
+  async function chatMyReads() {
+    if (!state.user || !cloud) return {};
+    const { data, error } = await sb.from('chat_reads').select('channel_id, last_read_at');
+    if (error) return {};
+    const out = {};
+    (data || []).forEach(r => { out[r.channel_id] = r.last_read_at; });
+    return out;
+  }
+  async function chatMarkRead(channelId) {
+    if (!state.user || !cloud) return;
+    await sb.from('chat_reads').upsert({ user_id: state.user.id, channel_id: channelId, last_read_at: new Date().toISOString() });
+  }
+  async function chatUploadFile(file) {
+    if (!state.user || !cloud) throw new Error('لازم تسجل دخول الأول');
+    if (file.size > 10 * 1024 * 1024) throw new Error('الملف أكبر من 10MB');
+    const ext = (String(file.name).split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '') || 'bin';
+    const path = state.user.id + '/' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.' + ext;
+    const { error } = await sb.storage.from('chat-files').upload(path, file, { cacheControl: '3600', upsert: false });
+    if (error) throw error;
+    return { url: sb.storage.from('chat-files').getPublicUrl(path).data.publicUrl, name: file.name, size: file.size };
   }
   async function chatUploadImage(file) {
     if (!state.user || !cloud) throw new Error('لازم تسجل دخول الأول');
@@ -496,7 +552,7 @@ window.Store = (function () {
     const { error } = await sb.from('chat_messages').update({ body: body, edited_at: new Date().toISOString() }).eq('id', id);
     if (error) throw error;
   }
-  async function chatDelete(id, imageUrl) {
+  async function chatDelete(id, imageUrl, fileUrl) {
     if (!cloud) return;
     if (imageUrl && imageUrl.indexOf('/object/public/chat-images/') >= 0) {
       try {
@@ -504,14 +560,21 @@ window.Store = (function () {
         if (p) await sb.storage.from('chat-images').remove([p]);
       } catch (e) { console.error('chat image delete', e); }
     }
+    if (fileUrl && fileUrl.indexOf('/object/public/chat-files/') >= 0) {
+      try {
+        const p = decodeURIComponent(fileUrl.split('/object/public/chat-files/')[1]);
+        if (p) await sb.storage.from('chat-files').remove([p]);
+      } catch (e) { console.error('chat file delete', e); }
+    }
     const { error } = await sb.from('chat_messages').delete().eq('id', id);
     if (error) throw error;
   }
-  async function chatReport(msg, reason) {
+  async function chatReport(msg, reason, type) {
     if (!state.user || !cloud) throw new Error('لازم تسجل دخول الأول');
     const { error } = await sb.from('chat_reports').insert({
       reporter_id: state.user.id, message_id: msg.id, message_user_id: msg.user_id,
-      message_body: msg.body || null, message_image_url: msg.image_url || null, reason: reason || ''
+      message_body: msg.body || null, message_image_url: msg.image_url || null, reason: reason || '',
+      type: type || 'other'
     });
     if (error) throw error;
   }
@@ -593,7 +656,8 @@ window.Store = (function () {
     mode: cloud ? 'cloud' : 'demo', isCloud: cloud, sb,
     touch, deviceInfo, notificationsList, markNotificationsRead, sendNotification,
     logAdmin, auditList, reportQuestion, reportsList, updateReport, updateStudent, examAttempts, hasPerm, isStaff,
-    chatList, chatSend, chatUploadImage, chatUpdate, chatDelete, chatReport, chatReportsList, updateChatReport,
+    chatList, chatSend, chatUploadImage, chatUploadFile, chatUpdate, chatDelete, chatReport, chatReportsList, updateChatReport,
+    chatChannels, chatCreateChannel, chatRenameChannel, chatDeleteChannel, chatLatestByChannel, chatMyReads, chatMarkRead,
     myAttempts, saveAttempt, deleteAttempt,
     init, signIn, signUp, signOut,
     get user() { return state.user; }, get profile() { return state.profile; }, isAdmin,
