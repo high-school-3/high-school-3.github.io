@@ -254,7 +254,7 @@
             </div>
           </div>
           <div class="row wrap" style="gap:12px;margin-top:10px">
-            ${permList.map(([k, t]) => `<label class="row xs" style="gap:6px"><input type="checkbox" style="width:auto" ${perms[k] ? 'checked' : ''} onchange="A.setPerm('${p.id}', '${k}', this.checked)"> ${t}</label>`).join('')}
+            ${permList.map(([k, t]) => { const isAdmin = p.role === 'admin'; const on = isAdmin || !!perms[k]; return `<label class="row xs" style="gap:6px"><input type="checkbox" style="width:auto" ${on ? 'checked' : ''} ${isAdmin ? 'disabled' : ''} onchange="A.setPerm('${p.id}', '${k}', this.checked)"> ${t}</label>`; }).join('')}
           </div>
           ${log.length ? `<div class="xs mut" style="margin-top:10px"><b>آخر عملياته:</b> ${log.map(a => `${esc(a.action)} (${new Date(a.created_at).toLocaleString('ar-EG')})`).join(' · ')}</div>` : ''}
         </div>`;
@@ -567,7 +567,8 @@
 
   (async function boot() {
     await Store.init();
-    if (Store.user) { try { await Store.loadContent(); } catch (e) {} }
+    if (Store.user) { try { Store.touch && Store.touch(); } catch (e) {}
+      try { await Store.loadContent(); } catch (e) {} }
     await render();
   })();
 })();
