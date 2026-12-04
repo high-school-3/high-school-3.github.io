@@ -1,10 +1,10 @@
 // ============================================================
 // High School 3 — المدرس الذكي (Supabase Edge Function)
 // المفتاح GROQ_API_KEY بيتحفظ في أسرار الدالة، وعمره ما يظهر في كود الموقع.
+// من غير أي مكتبات خارجية: fetch بس، عشان النشر من الـAPI يبقى ملف واحد.
 // النشر:  supabase functions deploy ai-tutor
 // السر:   supabase secrets set GROQ_API_KEY=xxxxx
 // ============================================================
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -25,7 +25,14 @@ const SYSTEM = `أنت "المدرس الذكي" في منصة High School 3 ل�
 - ممنوع تطلب بيانات شخصية أو تتكلم في مواضيع خارج الدراسة.`;
 
 function json(body: unknown, status = 200) {
-  return new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...CORS, "Content-Type": "application/json" },
+  });
+}
+
+function svcHeaders(key: string, extra: Record<string, string> = {}) {
+  return { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json", ...extra };
 }
 
 Deno.serve(async (req) => {
@@ -43,20 +50,32 @@ Deno.serve(async (req) => {
     if (!groq) return json({ error: "server", message: "GROQ_API_KEY غير مضبوط في أسرار الدالة" }, 500);
 
     // 1) التحقق من هوية الطالب
-    const userClient = createClient(url, anon, { global: { headers: { Authorization: auth } } });
-    const { data: userData, error: userErr } = await userClient.auth.getUser();
-    if (userErr || !userData?.user) return json({ error: "unauthorized" }, 401);
-    const user = userData.user;
+    const whoRes = await fetch(`${url}/auth/v1/user`, {
+      headers: { apikey: anon, Authorization: auth },
+    });
+    if (!whoRes.ok) return json({ error: "unauthorized" }, 401);
+    const user = await whoRes.json().catch(() => null);
+    if (!user?.id) return json({ error: "unauthorized" }, 401);
 
     // 2) حد الاستخدام اليومي
-    const admin = createClient(url, service);
     const day = new Date().toISOString().slice(0, 10);
-    const { data: usage } = await admin.from("ai_usage").select("count").eq("user_id", user.id).eq("day", day).maybeSingle();
-    const used = usage?.count ?? 0;
+    const usageRes = await fetch(
+      `${url}/rest/v1/ai_usage?user_id=eq.${encodeURIComponent(user.id)}&day=eq.${day}&select=count`,
+      { headers: svcHeaders(service) },
+    );
+    const usageRows = usageRes.ok ? await usageRes.json().catch(() => []) : [];
+    const used = Number(usageRows?.[0]?.count ?? 0);
     if (used >= DAILY_LIMIT) {
-      return json({ error: "limit", message: `وصلت للحد اليومي (${DAILY_LIMIT} رسالة). كمّل مذاكرتك وارجع بكرة.` }, 429);
+      return json(
+        { error: "limit", message: `وصلت للحد اليومي (${DAILY_LIMIT} رسالة). كمّل مذاكرتك وارجع بكرة.` },
+        429,
+      );
     }
-    await admin.from("ai_usage").upsert({ user_id: user.id, day, count: used + 1 });
+    await fetch(`${url}/rest/v1/ai_usage`, {
+      method: "POST",
+      headers: svcHeaders(service, { Prefer: "resolution=merge-duplicates,return=minimal" }),
+      body: JSON.stringify([{ user_id: user.id, day, count: used + 1 }]),
+    });
 
     // 3) تجهيز الرسائل
     const body = await req.json().catch(() => ({}));
@@ -68,17 +87,18 @@ Deno.serve(async (req) => {
     if (!msgs.length) return json({ error: "empty" }, 400);
 
     // 4) نداء Groq
-    const call = async (model: string) => fetch("https://api.groq.com/openai/v1/chat/completions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${groq}` },
-      body: JSON.stringify({
-        model,
-        messages: [{ role: "system", content: SYSTEM }, ...msgs],
-        temperature: 0.4,
-        max_tokens: 700,
-        top_p: 0.9,
-      }),
-    });
+    const call = (model: string) =>
+      fetch("https://api.groq.com/openai/v1/chat/completions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${groq}` },
+        body: JSON.stringify({
+          model,
+          messages: [{ role: "system", content: SYSTEM }, ...msgs],
+          temperature: 0.4,
+          max_tokens: 700,
+          top_p: 0.9,
+        }),
+      });
 
     let res = await call(MODEL);
     if (!res.ok && (res.status === 404 || res.status === 400)) res = await call(FALLBACK_MODEL);
