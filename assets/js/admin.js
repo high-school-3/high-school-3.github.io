@@ -125,7 +125,7 @@
       counts.push(profs.filter(p => String(p.created_at || '').slice(0, 10) === key).length);
     }
     const newMonth = counts.reduce((a, b) => a + b, 0);
-    const bySubject = subs.map(s2 => ({ name: s2.name, n: qs.filter(q => String(q.subject_id) === String(s2.id)).length }));
+    const bySubject = subs.map(s2 => ({ name: s2.name, n: qs.filter(q => q.subject === s2.slug).length }));
     window.__ov = { days, counts, bySubject };
 
     const kpi = (ic, label, val, foot, tone) => `<div class="card kpi-card">
