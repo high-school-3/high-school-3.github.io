@@ -48,7 +48,7 @@
     ['students', 'الطلاب', 'users'],
     ['staff', 'فريق الإدارة', 'shield-check'],
     ['tutor', 'المدرس الذكي', 'sparkles'],
-    ['reports', 'بلاغات الأسئلة', 'flag'],
+    ['reports', 'البلاغات', 'flag'],
     ['audit', 'سجل العمليات', 'history'],
     ['settings', 'الإعدادات', 'settings']
   ];
