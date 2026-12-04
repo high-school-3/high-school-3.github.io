@@ -1045,7 +1045,12 @@
     } catch (_) {}
   }
 
+  let renderSeq = 0;
+  function destroyCharts() {
+    Object.keys(charts).forEach(k => { try { charts[k].destroy(); } catch (e) {} delete charts[k]; });
+  }
   async function render() {
+    const my = ++renderSeq;
     const r = route();
     const view = $('#view');
     if (r.name !== 'exam') clearInterval(tickTimer);
@@ -1061,6 +1066,8 @@
     }
     try { if (!Store.content()) await Store.loadContent(); }
     catch (e) { console.error('content', e); }
+    if (my !== renderSeq) return;                 // a newer navigation took over
+    destroyCharts();
     if (r.name !== currentRoute) { currentRoute = r.name; }
     const map = {
       home: viewHome, bank: viewBank, exams: viewExams, exam: viewExam, result: viewResult,
@@ -1079,9 +1086,11 @@
     }
     let content = '';
     try { content = await fn(r.param); } catch (e) { console.error(e); content = `<div class="card"><div class="empty">حصل خطأ في تحميل الصفحة<br><small>${esc(e.message)}</small></div></div>`; }
+    if (my !== renderSeq) return;                 // stale render: drop it
     const navKey = r.name === 'exam' ? 'exams' : r.name === 'result' ? 'exams' : r.name;
     document.body.innerHTML = shell(navKey, content);
     paint();
+    if (my !== renderSeq) return;
     // charts
     if (r.name === 'home') {
       const res = await Store.myResults();
