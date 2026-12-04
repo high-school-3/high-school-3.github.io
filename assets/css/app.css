@@ -25,6 +25,8 @@ html[data-theme="light"]{
   color-scheme:light;
 }
 *{box-sizing:border-box}
+i[data-lucide]{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;flex:none}
+i[data-lucide]>svg{width:100%;height:100%;display:block}
 html,body{margin:0;padding:0}
 body{
   background:var(--bg); background-image:var(--glow); background-repeat:no-repeat;
