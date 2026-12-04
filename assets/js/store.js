@@ -20,12 +20,12 @@ window.Store = (function () {
     const url = String(typeof input === 'string' ? input : (input && input.url) || '');
     const rec = { path: url.replace(/^https?:\/\/[^/]+/, '').split('?')[0].slice(0, 60), ms: 0, status: 0 };
     DIAG.pending[id] = { path: rec.path, t0 };
-    // fail fast: أي طلب بيستنى أكتر من 20 ثانية يتقفل بخطأ واضح بدل ما يعلّق الموقع
+    // fail fast: أي طلب بيستنى أكتر من 45 ثانية يتقفل بخطأ واضح بدل ما يعلّق الموقع
     let ctl = null, timer = null;
     try {
       ctl = new AbortController();
       if (init && init.signal) { try { init.signal.addEventListener('abort', () => ctl.abort()); } catch (e) {} }
-      timer = setTimeout(() => { rec.timeout = true; ctl.abort(); }, 20000);
+      timer = setTimeout(() => { rec.timeout = true; ctl.abort(); }, 45000);
       init = Object.assign({}, init || {}, { signal: ctl.signal });
     } catch (e) {}
     return fetch(input, init).then((r) => { rec.ms = Math.round(performance.now() - t0); rec.status = r.status; return r; },
