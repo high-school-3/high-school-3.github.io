@@ -712,13 +712,21 @@
   };
   window.A = A;
 
+  let renderSeq = 0;
+  function destroyAllCharts() {
+    OVCHARTS.forEach(c => { try { c.destroy(); } catch (e) {} });
+    OVCHARTS = [];
+  }
   async function render() {
+    const my = ++renderSeq;
     if (!Store.user) { document.body.innerHTML = loginView(); paint(); return; }
     if (!Store.isAdmin()) { document.body.innerHTML = deniedView(); paint(); return; }
     if (!Store.content()) await Store.loadContent();
     const views = { overview: vOverview, subjects: vSubjects, questions: vQuestions, exams: vExams, students: vStudents, staff: vStaff, tutor: vTutor, reports: vReports, audit: vAudit, settings: vSettings };
     let content = '';
     try { content = await (views[TAB] || vOverview)(); } catch (e) { content = `<div class="card"><div class="empty">خطأ: ${esc(e.message)}</div></div>`; }
+    if (my !== renderSeq) return;                 // a newer tab click took over
+    destroyAllCharts();
     document.body.innerHTML = shell(content);
     paint();
     if (TAB === 'overview') drawOverview();
@@ -734,7 +742,7 @@
     const line = cs.getPropertyValue('--line').trim() || 'rgba(255,255,255,.08)';
     const g = el.getContext('2d').createLinearGradient(0, 0, 0, 240);
     g.addColorStop(0, 'rgba(59,130,246,.35)'); g.addColorStop(1, 'rgba(59,130,246,0)');
-    new Chart(el, {
+    OVCHARTS.push(new Chart(el, {
       type: 'bar',
       data: { labels: window.__ai.days, datasets: [{ data: window.__ai.counts, backgroundColor: 'rgba(255,122,24,.75)', borderRadius: 6, maxBarThickness: 26 }] },
       options: {
@@ -745,13 +753,13 @@
           y: { beginAtZero: true, grid: { color: line }, border: { display: false }, ticks: { font: { size: 11 }, precision: 0, maxTicksLimit: 4 } }
         }
       }
-    });
+    }));
   }
 
   let OVCHARTS = [];
   function drawOverview() {
     if (!window.Chart || !window.__ov) return;
-    OVCHARTS.forEach(c => { try { c.destroy(); } catch (e) {} }); OVCHARTS = [];
+    destroyAllCharts();
     const cs = getComputedStyle(document.documentElement);
     const line = cs.getPropertyValue('--line').trim() || 'rgba(255,255,255,.08)';
     const mut = cs.getPropertyValue('--mut').trim() || '#8b8b9e';
