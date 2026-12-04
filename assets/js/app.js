@@ -45,6 +45,7 @@
     ['bank', 'بنك الأسئلة', 'library-big'],
     ['analysis', 'التحليل والإحصائيات', 'trending-up'],
     ['schedule', 'جدول المذاكرة', 'calendar-days'],
+    ['chat', 'المحادثة', 'message-circle'],
     ['mistakes', 'مراجعة الأخطاء', 'rotate-ccw'],
     ['tutor', 'المدرس الذكي', 'bot'],
     ['leaderboard', 'لوحة الترتيب', 'trophy'],
@@ -479,6 +480,116 @@
     LAST = Object.assign({ questions: EX.questions, items }, result);
     EX = null;
     go('result/' + (result.id || 'last'));
+  }
+
+  /* ---------- chat (public room) ---------- */
+  let CHAT = { msgs: [], profiles: {}, timer: null, seq: 0, sending: false, imageFile: null, imagePrev: null };
+
+  function chatErr(e) {
+    const m = (e && e.message) || '';
+    if (m.indexOf('rate_limited') >= 0) return 'بعت رسائل كتير بسرعة. استنى دقيقة وجرب تاني';
+    if (m.indexOf('duplicate_message') >= 0) return 'نفس الرسالة اتبعتت قبل كده';
+    if (m.indexOf('report_rate_limited') >= 0) return 'وصلت للحد الأقصى من البلاغات. جرب بعد ساعة';
+    if (m.indexOf('too_many_open_reports') >= 0) return 'عندك بلاغات كتير مفتوحة بالفعل';
+    if (m.indexOf('duplicate key') >= 0) return 'أنت مبلّغ عن الرسالة دي قبل كده';
+    if (m.indexOf('row-level security') >= 0) return 'مش مسموح بالعملية دي';
+    if (m.indexOf('2MB') >= 0 || m.indexOf('exceeded') >= 0) return 'الصورة أكبر من 2MB';
+    return 'حصل خطأ. جرب تاني';
+  }
+
+  function viewChat() {
+    if (!Store.isCloud) return `<div class="card"><div class="empty">${icon('message-circle')}<div>المحادثة بتشتغل على المنصة السحابية فقط</div></div></div>`;
+    return `
+      <div class="phead"><h2>${icon('message-circle')} المحادثة العامة</h2>
+        <div class="sub">غرفة واحدة لكل الطلاب والإدارة · احترم زمايلك — السبام بيتحظر تلقائي</div></div>
+      <div class="card chat-card">
+        <div class="chat-list" id="chatList"><div class="empty">${icon('clock')} بيحمّل...</div></div>
+        <div class="chat-composer">
+          <div class="chat-imgprev" id="chatImgPrev"></div>
+          <div class="chat-input-row">
+            <button class="iconbtn" id="chatAttach" title="أرفق صورة">${icon('image')}</button>
+            <input type="file" id="chatImgFile" accept="image/png,image/jpeg,image/webp" hidden>
+            <textarea id="chatBody" rows="1" maxlength="1000" placeholder="اكتب رسالتك..."></textarea>
+            <button class="btn primary" id="chatSend">${icon('send')} إرسال</button>
+          </div>
+          <div class="xs mut" style="margin-top:8px">صور حتى 2MB · تقدر تعدّل أو تمسح رسالتك · الإدارة تقدر تمسح أي رسالة مخالفة</div>
+        </div>
+      </div>`;
+  }
+
+  function chatWire() {
+    const ta = $('#chatBody');
+    if (ta) ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); App.chatSend(); } });
+    const af = $('#chatImgFile');
+    if (af) af.addEventListener('change', () => App.chatImagePicked(af.files && af.files[0]));
+    const ab = $('#chatAttach');
+    if (ab) ab.addEventListener('click', () => { const f = $('#chatImgFile'); if (f) f.click(); });
+    const sb = $('#chatSend');
+    if (sb) sb.addEventListener('click', () => App.chatSend());
+  }
+
+  function chatMsgHtml(m) {
+    const me = Store.user && String(m.user_id) === String(Store.user.id);
+    const prof = CHAT.profiles[String(m.user_id)] || {};
+    const time = new Date(m.created_at).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+    const staff = prof.role && prof.role !== 'student';
+    return `<div class="chat-msg ${me ? 'me' : ''}" data-id="${m.id}">
+      <div class="chat-av" onclick="App.openProfile('${m.user_id}')">${prof.avatar_url ? `<img src="${esc(prof.avatar_url)}" alt="">` : icon('user')}</div>
+      <div class="chat-bubble">
+        <div class="chat-meta">
+          <b onclick="App.openProfile('${m.user_id}')">${esc(prof.full_name || 'طالب')}</b>${staff ? '<span class="badge-mini">إدارة</span>' : ''}
+          <span class="xs mut">${time}${m.edited_at ? ' · تم التعديل' : ''}</span>
+        </div>
+        ${m.body ? `<div class="chat-body">${esc(m.body)}</div>` : ''}
+        ${m.image_url ? `<img class="chat-img" src="${esc(m.image_url)}" loading="lazy" onclick="App.chatViewImage('${esc(m.image_url)}')">` : ''}
+        <div class="chat-actions">
+          ${me ? `<button onclick="App.chatEdit('${m.id}')">${icon('pencil')} تعديل</button><button onclick="App.chatDelete('${m.id}')">${icon('trash-2')} مسح</button>` : `<button onclick="App.chatReport('${m.id}')">${icon('flag')} بلاغ</button>`}
+          ${!me && Store.isStaff() ? `<button onclick="App.chatDelete('${m.id}')">${icon('shield')} مسح كإدارة</button>` : ''}
+        </div>
+      </div>
+    </div>`;
+  }
+
+  function paintChat(initial) {
+    const el = $('#chatList'); if (!el) return;
+    const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 140;
+    el.innerHTML = CHAT.msgs.length ? CHAT.msgs.map(chatMsgHtml).join('') : `<div class="empty">${icon('message-circle')}<div>مفيش رسائل لسه. ابدأ الكلام</div></div>`;
+    paint();
+    if (initial || nearBottom) el.scrollTop = el.scrollHeight;
+  }
+
+  async function chatLoad(initial) {
+    const my = ++CHAT.seq;
+    try {
+      const [msgs, profs] = await Promise.all([Store.chatList(100), Store.publicProfiles()]);
+      if (my !== CHAT.seq) return;
+      CHAT.msgs = msgs;
+      CHAT.profiles = {};
+      (profs || []).forEach(p => { CHAT.profiles[String(p.id)] = p; });
+      paintChat(initial);
+    } catch (e) { console.error('chat load', e); const el = $('#chatList'); if (el) el.innerHTML = '<div class="empty">تعذر تحميل المحادثة</div>'; }
+  }
+
+  async function chatPoll() {
+    try {
+      const msgs = await Store.chatList(100);
+      const sig = (a) => a.map(m => m.id + '|' + (m.edited_at || '')).join(',');
+      if (sig(msgs) !== sig(CHAT.msgs)) {
+        const profs = await Store.publicProfiles();
+        CHAT.profiles = {};
+        (profs || []).forEach(p => { CHAT.profiles[String(p.id)] = p; });
+        CHAT.msgs = msgs;
+        paintChat(false);
+      }
+    } catch (e) { /* silent */ }
+  }
+
+  function paintChatPrev() {
+    const el = $('#chatImgPrev'); if (!el) return;
+    el.innerHTML = CHAT.imagePrev
+      ? `<div class="row" style="gap:8px;align-items:center"><img src="${CHAT.imagePrev}" alt=""><button class="iconbtn" onclick="App.chatClearImage()" title="إزالة">${icon('x')}</button></div>`
+      : '';
+    paint();
   }
 
   /* ---------- result ---------- */
@@ -1158,6 +1269,7 @@
     const r = route();
     const view = $('#view');
     if (r.name !== 'exam') clearInterval(tickTimer);
+    if (r.name !== 'chat') clearInterval(CHAT.timer);
     if (Store.user && Store.isCloud) {
       const pf = Store.profile || {};
       const until = pf.suspended_until ? new Date(pf.suspended_until) : null;
@@ -1176,7 +1288,8 @@
     const map = {
       home: viewHome, bank: viewBank, exams: viewExams, exam: viewExam, result: viewResult,
       analysis: viewAnalysis, schedule: viewSchedule, mistakes: viewMistakes, tutor: viewTutor,
-      leaderboard: viewLeaderboard, library: viewLibrary, settings: viewSettings, account: viewAccount
+      leaderboard: viewLeaderboard, library: viewLibrary, settings: viewSettings, account: viewAccount,
+      chat: viewChat
     };
     const fn = map[r.name] || viewHome;
     const cc = Store.content() || {};
@@ -1208,6 +1321,12 @@
     }
     if (r.name === 'exam') { paintQ(); startTick(); tick(); }
     if (r.name === 'tutor') paintTutor();
+    if (r.name === 'chat') {
+      chatWire();
+      chatLoad(true);
+      clearInterval(CHAT.timer);
+      CHAT.timer = setInterval(() => { if (route().name === 'chat') chatPoll(); }, 5000);
+    }
     window.scrollTo(0, 0);
   }
 
@@ -1246,6 +1365,64 @@
     togglePref(k) { const p = prefs(); setPref(k, p[k] === false ? true : false); render(); },
     openSession, saveSession, toggleSession, editName, saveName, exportData,
     uploadAvatar, savePhone, saveBio, openProfile, cropSave, cropCancel, cropSetZoom,
+    async chatSend() {
+      const ta = $('#chatBody');
+      const body = ((ta && ta.value) || '').trim();
+      if (!body && !CHAT.imageFile) return;
+      if (CHAT.sending) return;
+      CHAT.sending = true;
+      try {
+        let imageUrl = null;
+        if (CHAT.imageFile) imageUrl = await Store.chatUploadImage(CHAT.imageFile);
+        const msg = await Store.chatSend(body || null, imageUrl);
+        if (ta) ta.value = '';
+        App.chatClearImage();
+        CHAT.msgs.push(msg);
+        paintChat(true);
+      } catch (e) { console.error(e); toast(chatErr(e)); }
+      CHAT.sending = false;
+    },
+    chatImagePicked(f) {
+      if (!f) return;
+      if (f.size > 2 * 1024 * 1024) { toast('الصورة أكبر من 2MB'); const inp = $('#chatImgFile'); if (inp) inp.value = ''; return; }
+      CHAT.imageFile = f;
+      const rd = new FileReader();
+      rd.onload = () => { CHAT.imagePrev = rd.result; paintChatPrev(); };
+      rd.readAsDataURL(f);
+    },
+    chatClearImage() {
+      CHAT.imageFile = null; CHAT.imagePrev = null;
+      const inp = $('#chatImgFile'); if (inp) inp.value = '';
+      paintChatPrev();
+    },
+    async chatEdit(id) {
+      const m = CHAT.msgs.find(x => String(x.id) === String(id)); if (!m) return;
+      const body = window.prompt('عدّل رسالتك:', m.body || '');
+      if (body === null) return;
+      if (!body.trim() && !m.image_url) return toast('الرسالة فاضية');
+      try {
+        await Store.chatUpdate(id, body.trim());
+        m.body = body.trim(); m.edited_at = new Date().toISOString();
+        paintChat(false); toast('تم التعديل');
+      } catch (e) { toast(chatErr(e)); }
+    },
+    async chatDelete(id) {
+      const m = CHAT.msgs.find(x => String(x.id) === String(id)); if (!m) return;
+      if (!confirm('تمسح الرسالة؟')) return;
+      try {
+        await Store.chatDelete(id, m.image_url);
+        CHAT.msgs = CHAT.msgs.filter(x => String(x.id) !== String(id));
+        paintChat(false); toast('اتمسحت');
+      } catch (e) { toast(chatErr(e)); }
+    },
+    async chatReport(id) {
+      const m = CHAT.msgs.find(x => String(x.id) === String(id)); if (!m) return;
+      const reason = window.prompt('سبب البلاغ (اختياري):');
+      if (reason === null) return;
+      try { await Store.chatReport(m, reason); toast('تم إرسال البلاغ للإدارة'); }
+      catch (e) { toast(chatErr(e)); }
+    },
+    chatViewImage(url) { window.open(url, '_blank'); },
     onAuthChange() { render(); }
   };
   window.App = App;
