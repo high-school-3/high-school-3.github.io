@@ -313,6 +313,18 @@ window.Store = (function () {
     return p;
   }
   async function refreshProfile() { return loadProfile(); }
+  async function uploadAvatar(blob) {
+    if (!state.user) throw new Error('لازم تسجل دخول الأول');
+    if (!cloud || !sb) throw new Error('رفع الصور شغال بعد ربط Supabase بس');
+    const path = state.user.id + '/avatar.jpg';
+    const up = await sb.storage.from('avatars').upload(path, blob, { upsert: true, contentType: 'image/jpeg', cacheControl: '3600' });
+    if (up.error) throw up.error;
+    const pub = sb.storage.from('avatars').getPublicUrl(path);
+    const url = pub.data.publicUrl + '?v=' + Date.now();
+    await updateProfile({ avatar_url: url });
+    return url;
+  }
+
 
   const isAdmin = () => !!(state.profile && state.profile.role === 'admin') ||
     (!!state.user && (CFG.ADMIN_EMAILS || []).map(e => e.toLowerCase()).includes(String(state.user.email || '').toLowerCase()));
@@ -426,7 +438,7 @@ window.Store = (function () {
     recordAnswers, myMistakes, resolveMistake,
     myBookmarks, toggleBookmark,
     getPlan, addPlanItem, removePlanItem, togglePlanItem,
-    updateProfile, refreshProfile, loadProfile,
+    updateProfile, refreshProfile, loadProfile, uploadAvatar,
     addSubject, updateSubject, removeSubject, addChapter, removeChapter,
     addQuestion, updateQuestion, removeQuestion, addExam, updateExam, removeExam, allProfiles,
     uid, CFG
