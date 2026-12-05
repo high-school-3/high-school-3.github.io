@@ -4,7 +4,7 @@
   var H = { icon: function () { return ''; }, esc: function (s) { return String(s); } };
   var $ = function (id) { return document.getElementById(id); };
   var AR = function (n) { return Number(n).toLocaleString('ar-EG'); };
-  var V = '20261205c';
+  var V = '20261205e';
   var EA = 'https://everyayah.com/data/';
   /* كل قارئ هنا اتأكدنا إن ملفاته الصوتية موجودة فعلاً على السيرفر (٦٢٣٦ آية لكل مصحف). */
   var RECS = [
@@ -86,6 +86,13 @@
     '.qr-pdiv{display:flex;align-items:center;gap:8px;margin:14px 0 10px;font-family:Cairo,sans-serif;font-size:11px;color:var(--mut)}' +
     '.qr-pdiv:before,.qr-pdiv:after{content:"";flex:1;height:1px;background:var(--line)}' +
     '.qr-pdiv button{background:rgba(255,122,24,.1);border:1px solid rgba(255,122,24,.3);color:var(--orange);border-radius:8px;padding:3px 9px;font:inherit;font-size:11px;cursor:pointer}' +
+    '.qr-nav{display:flex;gap:4px;align-items:center}' +
+    '.qr-nav a{width:34px;height:34px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);color:var(--txt);display:flex;align-items:center;justify-content:center;text-decoration:none}' +
+    '.qr-nav a.off{opacity:.3;pointer-events:none}' +
+    '.qr-srch{margin-bottom:8px}' +
+    '.qr-res{display:flex;flex-direction:column;gap:4px;margin-top:6px}' +
+    '.qr-res a{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 11px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);color:var(--txt);text-decoration:none;font-size:13px}' +
+    '.qr-res a b{color:var(--orange);font-size:11px;font-weight:700}' +
     /* ---- مشغّل القرآن ---- */
     '#qrPlayer{position:fixed;left:10px;right:10px;bottom:12px;z-index:8000;direction:rtl;color:#f6f1e7;max-width:600px;margin:0 auto;' +
     'background:radial-gradient(130% 100% at 50% -10%,#221808 0%,#15100a 52%,#0c0906 100%);border:1px solid rgba(212,164,86,.5);border-radius:16px;' +
@@ -164,6 +171,14 @@
   }
   function meta(n) { return META && META.surahs[n - 1]; }
   function gNum(n, a) { return meta(n).start + a - 1; }
+  function norm(s) {
+    return String(s == null ? '' : s)
+      .replace(/[\u064B-\u0652\u0670\u0640\u06D6-\u06ED]/g, '')
+      .replace(/[\u0623\u0625\u0622\u0671]/g, '\u0627')
+      .replace(/\u0649/g, '\u064A')
+      .replace(/\u0629/g, '\u0647')
+      .replace(/\s+/g, ' ').trim().toLowerCase();
+  }
 
   /* ---------- audio ---------- */
   /* عنصرين صوت بالتناوب: واحد شغال وواحد محمّل الآية الجاية، فالصوت بيكمل من غير فجوة. */
@@ -257,7 +272,15 @@
       AU.n = n; AU.q = ay.map(function (x) { return gNum(n, x[0]); });
       AU.rec = rec(); AU.fb = null;
       playAt(0);
+      follow(n, ay);
     }).catch(function () { stop(); });
+  }
+  /* لو شاشة القراءة مفتوحة، تتنقل مع الصوت للسورة الجديدة */
+  function follow(n, ay) {
+    if (!S.n || S.n === n) return;
+    S.n = n; S.ayahs = ay; S.q = '';
+    try { paint(); } catch (e) {}
+    try { history.replaceState(null, '', '#/quran/' + n); } catch (e) {}
   }
   function stop() {
     if (AU.els.length) {
@@ -343,11 +366,11 @@
   /* ---------- views ---------- */
   function surahList() {
     var q = (S.q || '').trim();
-    var norm = function (s) { return String(s).replace(/[\u064B-\u0652\u0670\u0640]/g, ''); };
+    var nq = norm(q);
     var list = META.surahs.filter(function (s) {
       if (!q) return true;
       if (/^\d+$/.test(q)) return String(s.n).indexOf(q) === 0;
-      return norm(s.name).indexOf(norm(q)) >= 0 || s.en.toLowerCase().indexOf(q.toLowerCase()) === 0;
+      return norm(s.name).indexOf(nq) >= 0 || norm(s.en).indexOf(nq) >= 0;
     });
     if (!list.length) return '<div class="empty">مفيش سورة بالاسم ده</div>';
     return '<div class="qr-grid">' + list.map(function (s) {
@@ -409,12 +432,20 @@
       }
       body += '<span class="qr-a" data-g="' + gNum(n, a) + '" data-a="' + a + '" data-p="' + p + '" onclick="HS3Quran.tap(' + a + ')"><span class="qr-ax">' + AR(a) + '</span>' + H.esc(t) + ' </span>';
     }
+    var navPrev = n > 1
+      ? '<a href="#/quran/' + (n - 1) + '" onclick="HS3Quran.jump(' + (n - 1) + ')" aria-label="السورة السابقة" title="السورة السابقة">' + H.icon('chevron-right') + '</a>'
+      : '<a class="off" aria-hidden="true">' + H.icon('chevron-right') + '</a>';
+    var navNext = n < 114
+      ? '<a href="#/quran/' + (n + 1) + '" onclick="HS3Quran.jump(' + (n + 1) + ')" aria-label="السورة التالية" title="السورة التالية">' + H.icon('chevron-left') + '</a>'
+      : '<a class="off" aria-hidden="true">' + H.icon('chevron-left') + '</a>';
     return '<div class="qr-top">' +
       '<a class="iconbtn" href="#/quran" aria-label="كل السور">' + H.icon('arrow-left') + '</a>' +
-      '<div class="qr-h">' + H.esc(m.name) + '<small>' + (m.type === 'Meccan' ? 'مكية' : 'مدنية') + ' · ' + AR(m.ayahs) + ' آية · صفحة ' + AR(m.page) + '</small></div>' +
+      '<div class="qr-h">' + H.esc(m.name) + '<small>سورة ' + AR(n) + ' · ' + (m.type === 'Meccan' ? 'مكية' : 'مدنية') + ' · ' + AR(m.ayahs) + ' آية</small></div>' +
+      '<div class="qr-nav">' + navPrev + navNext + '</div>' +
       '<button class="btn primary" onclick="HS3Quran.playSurah(' + n + ',1)">' + H.icon('play') + ' من الأول</button>' +
       '<select class="qr-sel" id="qrRec" onchange="HS3Quran.setRec(this.value)">' + recOptions(r) + '</select>' +
       '</div>' +
+      '<div class="qr-srch"><input class="qr-in" id="qrSearch2" placeholder="ابحث باسم سورة تانية" oninput="HS3Quran.search2(this.value)" autocomplete="off"><div id="qrList2" class="qr-res"></div></div>' +
       (last && last.n === n ? '<div class="notice" style="margin-bottom:8px">' + H.icon('bookmark') + ' وقفت عند آية ' + AR(last.a) + ' <a class="link" href="javascript:HS3Quran.goTo(' + last.a + ')">روح ليها</a></div>' : '') +
       '<div class="card qr-sheet">' + (n !== 1 && n !== 9 ? '<div class="qr-bsm">' + H.esc(META.basmala) + '</div>' : '') +
       '<div class="qr-page" id="qrPage">' + body + '</div></div>' +
@@ -447,6 +478,22 @@
     search(v) {
       S.q = v || '';
       var l = $('qrList'); if (l) l.innerHTML = surahList();
+    },
+    search2(v) {
+      var box = $('qrList2'); if (!box) return;
+      var q = norm(v || '');
+      if (!q) { box.innerHTML = ''; return; }
+      var hits = META.surahs.filter(function (s) {
+        if (/^\d+$/.test(q)) return String(s.n).indexOf(q) === 0;
+        return norm(s.name).indexOf(q) >= 0 || norm(s.en).indexOf(q) >= 0;
+      }).slice(0, 8);
+      box.innerHTML = hits.length ? hits.map(function (s) {
+        return '<a href="#/quran/' + s.n + '" onclick="HS3Quran.jump(' + s.n + ')"><span>' + AR(s.n) + ' · ' + H.esc(s.name) + '</span><b>' + AR(s.ayahs) + ' آية</b></a>';
+      }).join('') : '<div class="xs mut" style="padding:6px 2px">مفيش سورة بالاسم ده</div>';
+    },
+    jump(n) {
+      if (!AU.playing) return;
+      playSurah(n, 1);
     },
     setRec(id) {
       setRec(id);
