@@ -41,7 +41,6 @@ window.HS3_DATA={
         "is working",
         "had worked"
        ],
-       "correct": 0,
        "ltr": true,
        "explanation": "",
        "chapter": "english-c1"
@@ -55,7 +54,6 @@ window.HS3_DATA={
         "is finishing",
         "finished yesterday"
        ],
-       "correct": 0,
        "ltr": true,
        "explanation": "",
        "chapter": "english-c1"
@@ -69,7 +67,6 @@ window.HS3_DATA={
         "studied",
         "am studying"
        ],
-       "correct": 0,
        "ltr": true,
        "explanation": "",
        "chapter": "english-c1"
@@ -83,7 +80,6 @@ window.HS3_DATA={
         "took",
         "is taking"
        ],
-       "correct": 0,
        "ltr": true,
        "explanation": "",
        "chapter": "english-c1"
@@ -97,7 +93,6 @@ window.HS3_DATA={
         "had been saving",
         "will save"
        ],
-       "correct": 0,
        "ltr": true,
        "explanation": "",
        "chapter": "english-c2"
@@ -111,7 +106,6 @@ window.HS3_DATA={
         "has been",
         "will be"
        ],
-       "correct": 0,
        "ltr": true,
        "explanation": "",
        "chapter": "english-c2"
@@ -125,7 +119,6 @@ window.HS3_DATA={
         "switching off",
         "that switch off"
        ],
-       "correct": 0,
        "ltr": true,
        "explanation": "",
        "chapter": "english-c2"
@@ -139,7 +132,6 @@ window.HS3_DATA={
         "should",
         "might to"
        ],
-       "correct": 0,
        "ltr": true,
        "explanation": "",
        "chapter": "english-c3"
@@ -153,7 +145,6 @@ window.HS3_DATA={
         "should",
         "would"
        ],
-       "correct": 0,
        "ltr": true,
        "explanation": "",
        "chapter": "english-c3"
@@ -167,7 +158,6 @@ window.HS3_DATA={
         "must have",
         "did"
        ],
-       "correct": 0,
        "ltr": true,
        "explanation": "",
        "chapter": "english-c3"
@@ -191,7 +181,6 @@ window.HS3_DATA={
         "didn't give",
         "isn't giving"
        ],
-       "correct": 0,
        "ltr": true,
        "explanation": "",
        "chapter": "english-c1"
@@ -205,7 +194,6 @@ window.HS3_DATA={
         "angry",
         "hungry"
        ],
-       "correct": 0,
        "ltr": true,
        "explanation": "",
        "chapter": "english-c1"
@@ -219,7 +207,6 @@ window.HS3_DATA={
         "very slowly",
         "part-time"
        ],
-       "correct": 0,
        "ltr": true,
        "explanation": "",
        "chapter": "english-c1"
@@ -233,7 +220,6 @@ window.HS3_DATA={
         "to not touching",
         "not touching"
        ],
-       "correct": 0,
        "ltr": true,
        "explanation": "",
        "chapter": "english-c1"
@@ -247,7 +233,6 @@ window.HS3_DATA={
         "helping",
         "that help"
        ],
-       "correct": 0,
        "ltr": true,
        "explanation": "",
        "chapter": "english-c2"
@@ -261,7 +246,6 @@ window.HS3_DATA={
         "can",
         "shall"
        ],
-       "correct": 0,
        "ltr": true,
        "explanation": "",
        "chapter": "english-c2"
@@ -275,7 +259,6 @@ window.HS3_DATA={
         "today",
         "tomorrow"
        ],
-       "correct": 0,
        "ltr": true,
        "explanation": "",
        "chapter": "english-c2"
@@ -289,7 +272,6 @@ window.HS3_DATA={
         "can't have",
         "would"
        ],
-       "correct": 0,
        "ltr": true,
        "explanation": "",
        "chapter": "english-c3"
@@ -303,7 +285,6 @@ window.HS3_DATA={
         "might to",
         "should"
        ],
-       "correct": 0,
        "ltr": true,
        "explanation": "",
        "chapter": "english-c3"
@@ -317,7 +298,6 @@ window.HS3_DATA={
         "although",
         "but"
        ],
-       "correct": 0,
        "ltr": true,
        "explanation": "",
        "chapter": "english-c3"
@@ -341,7 +321,6 @@ window.HS3_DATA={
         "caption",
         "calendar"
        ],
-       "correct": 0,
        "ltr": true,
        "explanation": "",
        "chapter": "english-c1"
@@ -355,7 +334,6 @@ window.HS3_DATA={
         "audience",
         "apartment"
        ],
-       "correct": 0,
        "ltr": true,
        "explanation": "",
        "chapter": "english-c1"
@@ -369,7 +347,6 @@ window.HS3_DATA={
         "waits",
         "will wait"
        ],
-       "correct": 0,
        "ltr": true,
        "explanation": "",
        "chapter": "english-c1"
@@ -383,7 +360,6 @@ window.HS3_DATA={
         "human",
         "natural"
        ],
-       "correct": 0,
        "ltr": true,
        "explanation": "",
        "chapter": "english-c1"
@@ -397,7 +373,6 @@ window.HS3_DATA={
         "Because",
         "Therefore"
        ],
-       "correct": 0,
        "ltr": true,
        "explanation": "",
        "chapter": "english-c2"
@@ -411,7 +386,6 @@ window.HS3_DATA={
         "Although",
         "In contrast"
        ],
-       "correct": 0,
        "ltr": true,
        "explanation": "",
        "chapter": "english-c2"
@@ -425,7 +399,6 @@ window.HS3_DATA={
         "since",
         "despite"
        ],
-       "correct": 0,
        "ltr": true,
        "explanation": "",
        "chapter": "english-c2"
@@ -439,7 +412,6 @@ window.HS3_DATA={
         "beautiful",
         "carefully"
        ],
-       "correct": 0,
        "ltr": true,
        "explanation": "",
        "chapter": "english-c3"
@@ -453,7 +425,6 @@ window.HS3_DATA={
         "stop",
         "repeat"
        ],
-       "correct": 0,
        "ltr": true,
        "explanation": "",
        "chapter": "english-c3"
@@ -467,7 +438,6 @@ window.HS3_DATA={
         "cartoon",
         "weather"
        ],
-       "correct": 0,
        "ltr": true,
        "explanation": "",
        "chapter": "english-c3"
@@ -517,7 +487,6 @@ window.HS3_DATA={
         "أملٌ",
         "إيمانٌ"
        ],
-       "correct": 0,
        "ltr": false,
        "explanation": "",
        "chapter": "arabic-c1"
@@ -531,7 +500,6 @@ window.HS3_DATA={
         "أمّ",
         "أخ"
        ],
-       "correct": 0,
        "ltr": false,
        "explanation": "",
        "chapter": "arabic-c1"
@@ -545,7 +513,6 @@ window.HS3_DATA={
         "اسم",
         "حرف"
        ],
-       "correct": 0,
        "ltr": false,
        "explanation": "",
        "chapter": "arabic-c1"
@@ -559,7 +526,6 @@ window.HS3_DATA={
         "الكتاب",
         "الباب"
        ],
-       "correct": 0,
        "ltr": false,
        "explanation": "",
        "chapter": "arabic-c1"
@@ -573,7 +539,6 @@ window.HS3_DATA={
         "كتّاب",
         "مكتب"
        ],
-       "correct": 0,
        "ltr": false,
        "explanation": "",
        "chapter": "arabic-c2"
@@ -587,7 +552,6 @@ window.HS3_DATA={
         "نصّار",
         "أنصر"
        ],
-       "correct": 0,
        "ltr": false,
        "explanation": "",
        "chapter": "arabic-c2"
@@ -601,7 +565,6 @@ window.HS3_DATA={
         "مكتوب",
         "أكبر"
        ],
-       "correct": 0,
        "ltr": false,
        "explanation": "",
        "chapter": "arabic-c2"
@@ -615,7 +578,6 @@ window.HS3_DATA={
         "الجوُّ",
         "كان"
        ],
-       "correct": 0,
        "ltr": false,
        "explanation": "",
        "chapter": "arabic-c3"
@@ -629,7 +591,6 @@ window.HS3_DATA={
         "إنّ",
         "لا يوجد"
        ],
-       "correct": 0,
        "ltr": false,
        "explanation": "",
        "chapter": "arabic-c3"
@@ -643,7 +604,6 @@ window.HS3_DATA={
         "إنّ",
         "كأنّ"
        ],
-       "correct": 0,
        "ltr": false,
        "explanation": "",
        "chapter": "arabic-c3"
@@ -667,7 +627,6 @@ window.HS3_DATA={
         "النور",
         "الذهب"
        ],
-       "correct": 0,
        "ltr": false,
        "explanation": "",
        "chapter": "arabic-c1"
@@ -681,7 +640,6 @@ window.HS3_DATA={
         "ألا",
         "إلى"
        ],
-       "correct": 0,
        "ltr": false,
        "explanation": "",
        "chapter": "arabic-c1"
@@ -695,7 +653,6 @@ window.HS3_DATA={
         "فتاة",
         "سيارة"
        ],
-       "correct": 0,
        "ltr": false,
        "explanation": "",
        "chapter": "arabic-c1"
@@ -709,7 +666,6 @@ window.HS3_DATA={
         "مضروب",
         "مِفتاح"
        ],
-       "correct": 0,
        "ltr": false,
        "explanation": "",
        "chapter": "arabic-c1"
@@ -723,7 +679,6 @@ window.HS3_DATA={
         "كابر",
         "مكبور"
        ],
-       "correct": 0,
        "ltr": false,
        "explanation": "",
        "chapter": "arabic-c2"
@@ -737,7 +692,6 @@ window.HS3_DATA={
         "فاتح",
         "فتح"
        ],
-       "correct": 0,
        "ltr": false,
        "explanation": "",
        "chapter": "arabic-c2"
@@ -751,7 +705,6 @@ window.HS3_DATA={
         "ملعوب",
         "لعّاب"
        ],
-       "correct": 0,
        "ltr": false,
        "explanation": "",
        "chapter": "arabic-c2"
@@ -765,7 +718,6 @@ window.HS3_DATA={
         "صار",
         "أمسى"
        ],
-       "correct": 0,
        "ltr": false,
        "explanation": "",
        "chapter": "arabic-c3"
@@ -779,7 +731,6 @@ window.HS3_DATA={
         "جملة اسمية",
         "شبه جملة"
        ],
-       "correct": 0,
        "ltr": false,
        "explanation": "",
        "chapter": "arabic-c3"
@@ -793,7 +744,6 @@ window.HS3_DATA={
         "كأنّ",
         "لكنّ"
        ],
-       "correct": 0,
        "ltr": false,
        "explanation": "",
        "chapter": "arabic-c3"
@@ -817,7 +767,6 @@ window.HS3_DATA={
         "هو",
         "سموّ"
        ],
-       "correct": 0,
        "ltr": false,
        "explanation": "",
        "chapter": "arabic-c1"
@@ -831,7 +780,6 @@ window.HS3_DATA={
         "محمدُ إبنُ عليٍّ",
         "محمدُ أبنُ عليٍّ"
        ],
-       "correct": 0,
        "ltr": false,
        "explanation": "",
        "chapter": "arabic-c1"
@@ -845,7 +793,6 @@ window.HS3_DATA={
         "منقلبة",
         "متوسطة"
        ],
-       "correct": 0,
        "ltr": false,
        "explanation": "",
        "chapter": "arabic-c1"
@@ -859,7 +806,6 @@ window.HS3_DATA={
         "مطلق",
         "منطلق"
        ],
-       "correct": 0,
        "ltr": false,
        "explanation": "",
        "chapter": "arabic-c1"
@@ -873,7 +819,6 @@ window.HS3_DATA={
         "مخرِج",
         "خارج"
        ],
-       "correct": 0,
        "ltr": false,
        "explanation": "",
        "chapter": "arabic-c2"
@@ -887,7 +832,6 @@ window.HS3_DATA={
         "ناس",
         "أنسنة"
        ],
-       "correct": 0,
        "ltr": false,
        "explanation": "",
        "chapter": "arabic-c2"
@@ -901,7 +845,6 @@ window.HS3_DATA={
         "لا",
         "طالبٌ (مرفوع)"
        ],
-       "correct": 0,
        "ltr": false,
        "explanation": "",
        "chapter": "arabic-c2"
@@ -915,7 +858,6 @@ window.HS3_DATA={
         "مجرور",
         "مجزوم"
        ],
-       "correct": 0,
        "ltr": false,
        "explanation": "",
        "chapter": "arabic-c3"
@@ -929,7 +871,6 @@ window.HS3_DATA={
         "أسد",
         "لا يوجد"
        ],
-       "correct": 0,
        "ltr": false,
        "explanation": "",
        "chapter": "arabic-c3"
@@ -943,7 +884,6 @@ window.HS3_DATA={
         "الجوَّ (منصوب)",
         "أمسى"
        ],
-       "correct": 0,
        "ltr": false,
        "explanation": "",
        "chapter": "arabic-c3"
@@ -993,7 +933,6 @@ window.HS3_DATA={
         "25",
         "27"
        ],
-       "correct": 0,
        "ltr": false,
        "explanation": "",
        "chapter": "chemistry-c1"
@@ -1007,7 +946,6 @@ window.HS3_DATA={
         "[Ar] 3d⁶",
         "[Ar] 3d¹⁰ 4s²"
        ],
-       "correct": 0,
        "ltr": false,
        "explanation": "",
        "chapter": "chemistry-c1"
@@ -1021,7 +959,6 @@ window.HS3_DATA={
         "عدم وجود إلكترونات",
         "كبر الكتلة الذرية"
        ],
-       "correct": 0,
        "ltr": false,
        "explanation": "",
        "chapter": "chemistry-c1"
@@ -1035,7 +972,6 @@ window.HS3_DATA={
         "+4",
         "+6"
        ],
-       "correct": 0,
        "ltr": false,
        "explanation": "",
        "chapter": "chemistry-c1"
@@ -1049,7 +985,6 @@ window.HS3_DATA={
         "SO₂",
         "NO₂"
        ],
-       "correct": 0,
        "ltr": false,
        "explanation": "",
        "chapter": "chemistry-c2"
@@ -1063,7 +998,6 @@ window.HS3_DATA={
         "Cl₂",
         "NH₃"
        ],
-       "correct": 0,
        "ltr": false,
        "explanation": "",
        "chapter": "chemistry-c2"
@@ -1077,7 +1011,6 @@ window.HS3_DATA={
         "أسود",
         "بنيًا"
        ],
-       "correct": 0,
        "ltr": false,
        "explanation": "",
        "chapter": "chemistry-c2"
@@ -1091,7 +1024,6 @@ window.HS3_DATA={
         "أقل من العكسي",
         "صفرًا"
        ],
-       "correct": 0,
        "ltr": false,
        "explanation": "",
        "chapter": "chemistry-c3"
@@ -1105,7 +1037,6 @@ window.HS3_DATA={
         "[NH₃] / ([N₂][H₂])",
         "[NH₃]² × [N₂][H₂]³"
        ],
-       "correct": 0,
        "ltr": false,
        "explanation": "",
        "chapter": "chemistry-c3"
@@ -1119,7 +1050,6 @@ window.HS3_DATA={
         "لا تأثير",
         "توقف التفاعل"
        ],
-       "correct": 0,
        "ltr": false,
        "explanation": "",
        "chapter": "chemistry-c3"
@@ -1143,7 +1073,6 @@ window.HS3_DATA={
         "+7",
         "+2"
        ],
-       "correct": 0,
        "ltr": false,
        "explanation": "",
        "chapter": "chemistry-c1"
@@ -1157,7 +1086,6 @@ window.HS3_DATA={
         "الحجر الجيري",
         "النيتروجين"
        ],
-       "correct": 0,
        "ltr": false,
        "explanation": "",
        "chapter": "chemistry-c1"
@@ -1171,7 +1099,6 @@ window.HS3_DATA={
         "رفع الضغط",
         "إنتاج الحديد مباشرة"
        ],
-       "correct": 0,
        "ltr": false,
        "explanation": "",
        "chapter": "chemistry-c1"
@@ -1185,7 +1112,6 @@ window.HS3_DATA={
         "أصفر",
         "أزرق"
        ],
-       "correct": 0,
        "ltr": false,
        "explanation": "",
        "chapter": "chemistry-c1"
@@ -1199,7 +1125,6 @@ window.HS3_DATA={
         "ماء الجير",
         "المعايرة بالأحماض"
        ],
-       "correct": 0,
        "ltr": false,
        "explanation": "",
        "chapter": "chemistry-c2"
@@ -1213,7 +1138,6 @@ window.HS3_DATA={
         "0.1 M",
         "0.05 M"
        ],
-       "correct": 0,
        "ltr": false,
        "explanation": "",
        "chapter": "chemistry-c2"
@@ -1227,7 +1151,6 @@ window.HS3_DATA={
         "Fe²⁺",
         "Al³⁺"
        ],
-       "correct": 0,
        "ltr": false,
        "explanation": "",
        "chapter": "chemistry-c2"
@@ -1241,7 +1164,6 @@ window.HS3_DATA={
         "لا يتأثر",
         "يتوقف"
        ],
-       "correct": 0,
        "ltr": false,
        "explanation": "",
        "chapter": "chemistry-c3"
@@ -1255,7 +1177,6 @@ window.HS3_DATA={
         "يزيح للمتفاعلات",
         "يغير Kc"
        ],
-       "correct": 0,
        "ltr": false,
        "explanation": "",
        "chapter": "chemistry-c3"
@@ -1269,7 +1190,6 @@ window.HS3_DATA={
         "[CaCO₃] / [CO₂]",
         "[CaO] / [CaCO₃]"
        ],
-       "correct": 0,
        "ltr": false,
        "explanation": "",
        "chapter": "chemistry-c3"
@@ -1293,7 +1213,6 @@ window.HS3_DATA={
         "4",
         "0"
        ],
-       "correct": 0,
        "ltr": false,
        "explanation": "",
        "chapter": "chemistry-c1"
@@ -1307,7 +1226,6 @@ window.HS3_DATA={
         "مستوى d ممتلئ دائمًا",
         "كثافة منخفضة"
        ],
-       "correct": 0,
        "ltr": false,
        "explanation": "",
        "chapter": "chemistry-c1"
@@ -1321,7 +1239,6 @@ window.HS3_DATA={
         "Mn المنجنيز",
         "Cr الكروم"
        ],
-       "correct": 0,
        "ltr": false,
        "explanation": "",
        "chapter": "chemistry-c1"
@@ -1335,7 +1252,6 @@ window.HS3_DATA={
         "Zn²⁺",
         "Mg²⁺"
        ],
-       "correct": 0,
        "ltr": false,
        "explanation": "",
        "chapter": "chemistry-c1"
@@ -1349,7 +1265,6 @@ window.HS3_DATA={
         "لتر من المذيب",
         "100 جرام من المحلول"
        ],
-       "correct": 0,
        "ltr": false,
        "explanation": "",
        "chapter": "chemistry-c2"
@@ -1363,7 +1278,6 @@ window.HS3_DATA={
         "0.2 جم",
         "20 جم"
        ],
-       "correct": 0,
        "ltr": false,
        "explanation": "",
        "chapter": "chemistry-c2"
@@ -1377,7 +1291,6 @@ window.HS3_DATA={
         "الضغط",
         "العامل الحفاز"
        ],
-       "correct": 0,
        "ltr": false,
        "explanation": "",
        "chapter": "chemistry-c2"
@@ -1391,7 +1304,6 @@ window.HS3_DATA={
         "لا يتجه",
         "يكون في اتزان"
        ],
-       "correct": 0,
        "ltr": false,
        "explanation": "",
        "chapter": "chemistry-c3"
@@ -1405,7 +1317,6 @@ window.HS3_DATA={
         "لا يتغير أبدًا",
         "يتوقف عن التفاعل"
        ],
-       "correct": 0,
        "ltr": false,
        "explanation": "",
        "chapter": "chemistry-c3"
@@ -1419,7 +1330,6 @@ window.HS3_DATA={
         "التفاعل طارد",
         "المواد صلبة"
        ],
-       "correct": 0,
        "ltr": false,
        "explanation": "",
        "chapter": "chemistry-c3"

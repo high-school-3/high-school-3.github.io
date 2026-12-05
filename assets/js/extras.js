@@ -237,4 +237,20 @@
     },
     perf: function () { return { renderMs: renderMs, errs: errs }; }
   };
+  /* ---------- إظهار الإجابة (بعد التسليم فقط) ---------- */
+  window.HS3Ans = {
+    html: function (q, escFn) {
+      var e = escFn || esc, r = (window.__rev || {})[q.id];
+      if (r && r.correct != null) return 'الإجابة: ' + e((q.options || [])[r.correct] || '') + (r.explanation ? ' — ' + e(r.explanation) : '');
+      return '<button class="chip" onclick="HS3Ans.show(\'' + q.id + '\',this)">إظهار الإجابة</button>';
+    },
+    show: async function (qid, el) {
+      var q = window.Store && Store.question ? Store.question(qid) : null;
+      if (window.Store && Store.reviewIfNeeded) { try { await Store.reviewIfNeeded([qid]); } catch (e) {} }
+      var r = (window.__rev || {})[qid];
+      if (!r || !q) { if (el) el.outerHTML = '<span class="xs mut">حل السؤال في امتحان الأول عشان تشوف إجابته</span>'; return; }
+      if (el) el.outerHTML = esc('الإجابة: ' + ((q.options || [])[r.correct] || '') + (r.explanation ? ' — ' + r.explanation : ''));
+    }
+  };
+
 })();

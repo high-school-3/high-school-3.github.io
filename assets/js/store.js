@@ -98,6 +98,12 @@ window.Store = (function () {
   const db = {
     async select(table) {
       if (cloud) {
+        if (table === 'questions') {
+          if (state.profile && state.profile.role && state.profile.role !== 'student') {
+            const r = await sb.rpc('admin_questions'); if (!r.error && r.data) return r.data;
+          }
+          const r2 = await sb.from(table).select('id,subject,chapter,exam_id,text,options,ltr,difficulty,active,created_at,publish_at'); if (r2.error) throw r2.error; return r2.data || [];
+        }
         const { data, error } = await sb.from(table).select('*');
         if (error) throw error;
         return data || [];
@@ -107,6 +113,7 @@ window.Store = (function () {
     },
     async insert(table, row) {
       if (cloud) {
+        if (table === 'questions') { const r = await sb.rpc('admin_save_question', { p: row }); if (r.error) throw r.error; return r.data; }
         const { data, error } = await sb.from(table).insert(row).select().single();
         if (error) throw error;
         return data;
@@ -119,6 +126,7 @@ window.Store = (function () {
     },
     async update(table, id, patch) {
       if (cloud) {
+        if (table === 'questions') { const r = await sb.rpc('admin_save_question', { p: Object.assign({}, patch, { id }) }); if (r.error) throw r.error; return r.data; }
         const { data, error } = await sb.from(table).update(patch).eq('id', id).select().single();
         if (error) throw error;
         return data;
