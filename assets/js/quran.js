@@ -4,7 +4,7 @@
   var H = { icon: function () { return ''; }, esc: function (s) { return String(s); } };
   var $ = function (id) { return document.getElementById(id); };
   var AR = function (n) { return Number(n).toLocaleString('ar-EG'); };
-  var V = '20261205e';
+  var V = '20261205f';
   var EA = 'https://everyayah.com/data/';
   /* كل قارئ هنا اتأكدنا إن ملفاته الصوتية موجودة فعلاً على السيرفر (٦٢٣٦ آية لكل مصحف). */
   var RECS = [
@@ -493,7 +493,7 @@
     },
     jump(n) {
       if (!AU.playing) return;
-      playSurah(n, 1);
+      this.playSurah(n, 1);
     },
     setRec(id) {
       setRec(id);
