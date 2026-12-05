@@ -69,3 +69,4 @@
 .bk-load{display:grid;grid-template-columns:92px 1fr 64px;gap:8px;align-items:center;font-size:12px;margin:6px 0}
 @media (max-width:600px){.bk-grid{grid-template-columns:1fr}.bk-sub{grid-template-columns:1fr 70px 92px}}
 .bk-sub select{padding:0 8px;font-size:13px;line-height:40px;height:42px}.bk-sub input{height:42px}
+.statline .ic i>svg{width:15px;height:15px;display:block;color:var(--orange)}
