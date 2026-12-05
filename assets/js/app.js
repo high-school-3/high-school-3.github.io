@@ -108,7 +108,7 @@
     if (CALC_LOADED) return CALC_LOADED;
     CALC_LOADED = new Promise((res, rej) => {
       const sc = document.createElement('script');
-      sc.src = 'assets/js/calc.js?v=1';
+      sc.src = 'assets/js/calc.js?v=2';
       sc.onload = () => res();
       sc.onerror = () => { CALC_LOADED = null; rej(new Error('calc failed')); };
       document.head.appendChild(sc);
@@ -1944,7 +1944,7 @@
     const err = $('#auErr');
     const fail = (m) => { err.textContent = m; };
     if (!/^\S+@\S+\.\S+$/.test(email)) return fail('اكتب إيميل صحيح');
-    if (pass.length < 6) return fail('كلمة المرور 6 حروف على الأقل');
+    if (pass.length < 8) return fail('كلمة المرور 8 حروف على الأقل');
     err.textContent = '';
     const em = email.toLowerCase();
     try {
@@ -1969,7 +1969,7 @@
         try { await withTimeout(Store.signIn(email, pass), 25000); Store.loginReset(em); }
         catch (e) { Store.loginFailed(em); throw e; }
       }
-      try { await withTimeout(Store.loadContent(true), 20000); } catch (e) {}
+      try { await withTimeout(Store.loadContent(true), 45000); } catch (e) {}
       go('home'); render();
     } catch (e) { fail(e.message || 'حصل خطأ'); }
   }
@@ -2149,6 +2149,38 @@
   function destroyCharts() {
     Object.keys(charts).forEach(k => { try { charts[k].destroy(); } catch (e) {} delete charts[k]; });
   }
+
+  /* تحميل المحتوى في الخلفية مع إعادة محاولة تلقائية ومؤشر تقدّم (للنت البطيء) */
+  let cLoading = false, cTries = 0;
+  function cDetail() {
+    try {
+      const log = (window.HS3Diag && window.HS3Diag.log) || [];
+      const bad = log.filter((x) => x.status <= 0 || x.status >= 400).slice(-2).map((x) => x.path + ' → ' + (x.status <= 0 ? 'فشل/مهلة' : x.status) + ' (' + x.ms + 'ms)');
+      return bad.join(' | ');
+    } catch (e) { return ''; }
+  }
+  async function ensureContent(now) {
+    if (cLoading && !now) return;
+    if (cLoading) return;
+    cLoading = true;
+    const max = 8;
+    for (let i = 1; i <= max; i++) {
+      cTries = i;
+      const m = document.getElementById('cLoadMsg'); if (m) m.textContent = 'بنحمّل المحتوى... محاولة ' + i + ' من ' + max;
+      try {
+        await withTimeout(Store.loadContent(true), 45000);
+        if (Store.content() && Store.content().subjects && Store.content().subjects.length) { cLoading = false; try { await render(); } catch (e) {} return; }
+        throw new Error('المحتوى فاضي');
+      } catch (e) {
+        const d = document.getElementById('cLoadDetail'); if (d) d.textContent = (e && e.message ? e.message : 'خطأ') + (cDetail() ? ' — ' + cDetail() : '');
+        await new Promise((r) => setTimeout(r, Math.min(2000 * i, 10000)));
+      }
+    }
+    cLoading = false;
+    const m = document.getElementById('cLoadMsg'); if (m) m.textContent = 'لسه مش قادرين نحمّل المحتوى. اضغط جرّب دلوقتي.';
+  }
+  window.__ensureContent = (n) => { cLoading = false; return ensureContent(n); };
+
   async function render() {
     const my = ++renderSeq;
     const r = route();
@@ -2169,7 +2201,7 @@
       paint(); return;
     }
     const provisional = Store.profile && Store.profile._provisional;
-    try { if (!Store.content() && !provisional) await withTimeout(Store.loadContent(), 8000); }
+    try { if (!Store.content() && !provisional) await withTimeout(Store.loadContent(), 3000); }
     catch (e) { console.error('content', e); }
     if (my !== renderSeq) return;                 // a newer navigation took over
     destroyCharts();
@@ -2187,13 +2219,18 @@
     const needsContent = ['home', 'bank', 'exams', 'exam', 'analysis', 'mistakes', 'leaderboard'].indexOf(r.name) >= 0;
     if (needsContent && !(cc.subjects && cc.subjects.length)) {
       document.body.innerHTML = shell(r.name, `<div class="card"><div class="empty">${icon('wifi-off')}
-        مفيش بيانات محتوى محمّلة<br><small>اتأكد من الاتصال بالإنترنت وجرّب تاني</small>
-        <div style="margin-top:12px"><button class="btn primary sm" onclick="location.reload()">إعادة التحميل</button></div></div></div>`);
+        <b id="cLoadMsg">بنحمّل المحتوى...</b><br><small>النت بطيء شوية، هنحاول تلقائيًا ومش محتاج تعمل حاجة</small>
+        <div style="margin:14px auto 0;width:140px;height:4px;border-radius:4px;background:var(--card-2,#1c1f26);overflow:hidden"><div style="width:40%;height:100%;background:var(--orange,#ff7a18);animation:h3s 1.1s ease-in-out infinite alternate"></div></div>
+        <div id="cLoadDetail" class="xs mut" style="margin-top:10px;direction:ltr;word-break:break-all"></div>
+        <div style="margin-top:12px"><button class="btn primary sm" onclick="window.__ensureContent(true)">جرّب دلوقتي</button></div></div></div>`);
       paint();
+      ensureContent();
       return;
     }
     let content = '';
-    try { content = await fn(r.param); } catch (e) { console.error(e); content = `<div class="card"><div class="empty">حصل خطأ في تحميل الصفحة<br><small>${esc(e.message)}</small></div></div>`; }
+    let __d = false;
+    const __tm = (r.name === 'exam' || r.name === 'chat') ? 0 : setTimeout(() => { if (my === renderSeq && !__d) { document.body.innerHTML = shell(r.name === 'result' ? 'exams' : r.name, '<div class="card"><div class="empty"><div style="margin:18px auto;width:140px;height:4px;border-radius:4px;background:var(--card-2,#1c1f26);overflow:hidden"><div style="width:40%;height:100%;background:var(--orange,#ff7a18);animation:h3s 1.1s ease-in-out infinite alternate"></div></div></div></div>'); paint(); } }, 120);
+    try { content = await (async () => { try { return await fn(r.param); } finally { __d = true; if (__tm) clearTimeout(__tm); } })(); } catch (e) { console.error(e); content = `<div class="card"><div class="empty">حصل خطأ في تحميل الصفحة<br><small>${esc(e.message)}</small></div></div>`; }
     if (my !== renderSeq) return;                 // stale render: drop it
     const navKey = r.name === 'exam' ? 'exams' : r.name === 'result' ? 'exams' : r.name;
     document.body.innerHTML = shell(navKey, content);
@@ -2541,7 +2578,7 @@
     window.addEventListener('unhandledrejection', (e) => console.error('app rejection', e && e.reason));
     window.addEventListener('online', () => { if (Store.user) { Store.loadContent(true).then(() => render()).catch(() => {}); } });
     let initOk = false;
-    try { await withTimeout(Store.init(), 15000); initOk = true; } catch (e) { console.error('init', e); }
+    try { await withTimeout(Store.init(), (Store.hasStoredSession && Store.hasStoredSession()) ? 4000 : 15000); initOk = true; } catch (e) { console.error('init', e); }
     if (!initOk && Store.hasStoredSession && Store.hasStoredSession()) {
       // جلسة محفوظة موجودة لكن الشبكة بطيئة: منعرضش شاشة الدخول أبدًا.
       // نفتح الواجهة من الجلسة المحفوظة ونرجّع الاتصال في الخلفية.
@@ -2558,7 +2595,7 @@
         if (ok) {
           if (Store.user) {
             notifSubscribe();
-            try { await withTimeout(Store.loadContent(true), 20000); } catch (e) {}
+            try { await withTimeout(Store.loadContent(true), 45000); } catch (e) {}
             try { Store.touch(); } catch (e) {}
             try { await render(); } catch (e) {}
           } else {
@@ -2579,7 +2616,7 @@
     if (Store.user) {
       setTimeout(notifSubscribe, 2500);              // الـrealtime بعد ما الصفحة تظهر
       if (!Store.content()) {
-        try { await withTimeout(Store.loadContent(), 20000); } catch (e) { console.error(e); }
+        try { await withTimeout(Store.loadContent(), 45000); } catch (e) { console.error(e); }
         try { await render(); } catch (e) { console.error(e); showFatal(e); }
       }
       setTimeout(() => { try { Store.touch(); } catch (e) {} }, 3000);
