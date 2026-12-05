@@ -7,7 +7,7 @@
         <div class="tb-user">
           <div class="lvl">${i("crown")}<span>\u0627\u0644\u0645\u0633\u062A\u0648\u0649 ${o}</span></div>
           <div class="xp">${i("star")}<span class="num">${R(n)} XP</span></div>
-          <button class="iconbtn" onclick="App.notify()" aria-label="\u0627\u0644\u0625\u0634\u0639\u0627\u0631\u0627\u062A">${i("bell")}<span class="dot" id="notifDot" style="display:none">0</span></button>
+          <button class="iconbtn" id="favBtn" onclick="window.HS3X&&HS3X.fav()" aria-label="\u0627\u0644\u0645\u0641\u0636\u0644\u0629" style="display:none">${i("star")}</button><button class="iconbtn" onclick="App.notify()" aria-label="\u0627\u0644\u0625\u0634\u0639\u0627\u0631\u0627\u062A">${i("bell")}<span class="dot" id="notifDot" style="display:none">0</span></button>
           <button class="iconbtn" onclick="App.toggleTheme()" aria-label="\u0627\u0644\u0648\u0636\u0639 \u0627\u0644\u0644\u064A\u0644\u064A">${i(V()==="dark"?"sun":"moon")}</button>
           <div class="avatar" onclick="App.go('account')" title="${r(a)}">${D(s.avatar_url,Store.user&&Store.user.id)}</div>
         </div>
@@ -466,6 +466,7 @@ function accNavDef(){return [
  {k:'security',t:'\u0627\u0644\u062d\u0633\u0627\u0628 \u0648\u0627\u0644\u0623\u0645\u0627\u0646',ic:'shield-check'},
  {k:'privacy',t:'\u0627\u0644\u062e\u0635\u0648\u0635\u064a\u0629',ic:'shield'},
  {k:'appearance',t:'\u0627\u0644\u0645\u0638\u0647\u0631',ic:'palette'},
+ {k:'hub',t:'\u0646\u0634\u0627\u0637\u064a \u0648\u0645\u0641\u0636\u0644\u062a\u064a',ic:'history'},
  {k:'notify',t:'\u0627\u0644\u0625\u0634\u0639\u0627\u0631\u0627\u062a',ic:'bell'},
  {k:'stats',t:'\u0625\u062d\u0635\u0627\u0626\u064a\u0627\u062a\u064a \u0648\u0625\u0646\u062c\u0627\u0632\u0627\u062a\u064a',ic:'award'},
  {k:'saved',t:'\u0627\u0644\u0623\u0633\u0626\u0644\u0629 \u0627\u0644\u0645\u062d\u0641\u0648\u0638\u0629',ic:'bookmark'},
@@ -498,7 +499,8 @@ function accSec(k){const p=Store.profile||{},d=__accD||{res:[],bm:[]},pf=gt();
  if(k==='appearance')return h('palette','\u0627\u0644\u0645\u0638\u0647\u0631','\u0627\u0644\u0648\u0636\u0639 \u0627\u0644\u062f\u0627\u0643\u0646 \u0647\u0648 \u0627\u0644\u0627\u0641\u062a\u0631\u0627\u0636\u064a')+`<div class="row" style="gap:8px;flex-wrap:wrap">
    <button class="tab ${V()==='dark'?'on':''}" onclick="App.setTheme('dark')">${i('moon')} \u062f\u0627\u0643\u0646</button>
    <button class="tab ${V()==='light'?'on':''}" onclick="App.setTheme('light')">${i('sun')} \u0641\u0627\u062a\u062d</button>
-   <button class="tab" onclick="App.setTheme('system')">${i('monitor')} \u0627\u0644\u0646\u0638\u0627\u0645</button></div>`;
+   <button class="tab" onclick="App.setTheme('system')">${i('monitor')} \u0627\u0644\u0646\u0638\u0627\u0645</button></div>`+(window.HS3X?HS3X.appearanceHtml():'');
+ if(k==='hub')return window.HS3X?HS3X.hubHtml():'';
  if(k==='notify')return h('bell','\u0627\u0644\u0625\u0634\u0639\u0627\u0631\u0627\u062a')+row('\u062a\u0630\u0643\u064a\u0631 \u0628\u0645\u0648\u0627\u0639\u064a\u062f \u0627\u0644\u0645\u0630\u0627\u0643\u0631\u0629',tg(pf.notify!==false,"App.togglePref('notify')"))+row('\u0635\u0648\u062a \u0639\u0646\u062f \u0627\u0644\u0625\u062c\u0627\u0628\u0629',tg(!!pf.sound,"App.togglePref('sound')"))+row('\u062a\u062d\u062f\u064a \u064a\u0648\u0645\u064a',tg(pf.daily!==false,"App.togglePref('daily')"));
  if(k==='stats'){const res=d.res,avg=res.length?Math.round(res.reduce((a,x)=>a+Number(x.percent||0),0)/res.length):0,xp=p.xp||0,lv=Math.max(1,Math.floor(xp/500)+1);
   const bd=[['\u0627\u0644\u0628\u062f\u0627\u064a\u0629','rocket',res.length>=1,'\u062d\u0644 \u0623\u0648\u0644 \u0627\u0645\u062a\u062d\u0627\u0646'],['\u0645\u062c\u062a\u0647\u062f','flame',res.length>=5,'5 \u0627\u0645\u062a\u062d\u0627\u0646\u0627\u062a'],['\u0645\u062a\u0641\u0648\u0642','star',avg>=85,'\u0645\u062a\u0648\u0633\u0637 85%'],['\u0645\u062b\u0627\u0628\u0631','calendar-check',true,'\u062d\u0633\u0627\u0628 \u0646\u0634\u0637'],['\u062c\u0627\u0645\u0639 \u0627\u0644\u0623\u0633\u0626\u0644\u0629','bookmark',d.bm.length>=5,'5 \u0623\u0633\u0626\u0644\u0629 \u0645\u062d\u0641\u0648\u0638\u0629'],['\u0628\u0637\u0644 \u0627\u0644\u062a\u062d\u062f\u064a','trophy',res.some(x=>String(x.exam_id).startsWith('daily-')),'\u062a\u062d\u062f\u064a \u064a\u0648\u0645\u064a']];

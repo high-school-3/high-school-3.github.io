@@ -91,13 +91,14 @@
     ['bkai', 'ذكاء أنهي المتراكم', 'key-round'],
     ['reports', 'البلاغات', 'flag'],
     ['audit', 'سجل العمليات', 'history'],
+    ['perf', 'الأداء', 'activity'],
     ['settings', 'الإعدادات', 'settings']
   ];
   const GROUPS = [
     ['الرئيسية', ['overview']],
     ['إدارة الطلاب', ['students', 'grades', 'staff']],
     ['المحتوى', ['subjects', 'questions', 'exams', 'tutor', 'bkai']],
-    ['المتابعة', ['reports', 'audit']],
+    ['المتابعة', ['reports', 'audit', 'perf']],
     ['النظام', ['settings']]
   ];
   function shell(content) {
@@ -450,6 +451,20 @@
           <td><b>${esc(a.action)}</b>${a.details && Object.keys(a.details).length ? `<div class="xs mut">${esc(JSON.stringify(a.details).slice(0, 90))}</div>` : ''}</td>
           <td class="xs ltr">${esc(a.target || '')}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">مفيش عمليات مسجلة بعد</td></tr>'}
       </tbody></table></div>`;
+  }
+
+  async function vPerf() {
+    let rows = [], err = '';
+    try {
+      const r = await Store.tbl('perf_samples').select('route,ttfb_ms,load_ms,render_ms,js_errors,device,created_at').order('created_at', { ascending: false }).limit(500);
+      if (r.error) err = r.error.message; else rows = r.data || [];
+    } catch (e) { err = e.message || String(e); }
+    const pct = (a, q) => { const v = a.filter(x => x != null).sort((x, y) => x - y); return v.length ? v[Math.min(v.length - 1, Math.floor(v.length * q))] : null; };
+    const ms = (v) => v == null ? '—' : Number(v).toLocaleString('ar-EG') + ' م.ث';
+    const grp = (key) => { const m = {}; rows.forEach(r => { (m[r[key] || '—'] = m[r[key] || '—'] || []).push(r); }); return Object.keys(m).map(k => ({ k, n: m[k].length, load: pct(m[k].map(x => x.load_ms), .5), p95: pct(m[k].map(x => x.load_ms), .95), render: pct(m[k].map(x => x.render_ms), .5), err: m[k].reduce((s, x) => s + (x.js_errors || 0), 0) })).sort((a, b) => b.n - a.n); };
+    const tbl = (title, g) => `<div class="card" style="margin-bottom:14px"><h3 style="margin:0 0 10px">${title}</h3><table class="tbl"><thead><tr><th>${title === 'حسب الجهاز' ? 'الجهاز' : 'الصفحة'}</th><th>العينات</th><th>تحميل (وسيط)</th><th>تحميل (P95)</th><th>ظهور الواجهة (وسيط)</th><th>أخطاء JS</th></tr></thead><tbody>${g.map(x => `<tr><td>${esc(x.k)}</td><td>${x.n.toLocaleString('ar-EG')}</td><td>${ms(x.load)}</td><td>${ms(x.p95)}</td><td>${ms(x.render)}</td><td>${x.err.toLocaleString('ar-EG')}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">مفيش بيانات</td></tr>'}</tbody></table></div>`;
+    return `<div class="phead"><h2>${icon('activity')} مراقبة الأداء</h2><div class="sub">عينة واحدة لكل جلسة من أجهزة الطلاب (آخر ${rows.length.toLocaleString('ar-EG')} عينة). مفيش بيانات شخصية بتتخزن غير رقم الحساب.</div></div>
+      ${err ? `<div class="card"><div class="empty">${esc(err)}</div></div>` : tbl('حسب الصفحة', grp('route')) + tbl('حسب الجهاز', grp('device'))}`;
   }
 
   async function vBkai() {
@@ -855,7 +870,7 @@
     if (!Store.user) { document.body.innerHTML = loginView(); paint(); return; }
     if (!Store.isAdmin()) { document.body.innerHTML = deniedView(); paint(); return; }
     if (!Store.content()) await Store.loadContent();
-    const views = { overview: vOverview, subjects: vSubjects, questions: vQuestions, exams: vExams, students: vStudents, grades: vGrades, staff: vStaff, tutor: vTutor, bkai: vBkai, reports: vReports, audit: vAudit, settings: vSettings };
+    const views = { overview: vOverview, subjects: vSubjects, questions: vQuestions, exams: vExams, students: vStudents, grades: vGrades, staff: vStaff, tutor: vTutor, bkai: vBkai, reports: vReports, audit: vAudit, perf: vPerf, settings: vSettings };
     let content = '';
     try { content = await (views[TAB] || vOverview)(); } catch (e) { content = `<div class="card"><div class="empty">خطأ: ${esc(e.message)}</div></div>`; }
     if (my !== renderSeq) return;                 // a newer tab click took over
