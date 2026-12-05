@@ -15,6 +15,14 @@
   const paint = () => { if (window.lucide) window.lucide.createIcons(); };
   const nf = (n) => Number(n || 0).toLocaleString('en-US');
   let TAB = 'overview';
+  function _tabFromHash() {
+    var k = (location.hash || '').replace(/^#\/?/, '').split('/')[0];
+    return (k && TABS.some(function (t) { return t[0] === k; })) ? k : null;
+  }
+  window.addEventListener('hashchange', function () {
+    var k = _tabFromHash();
+    if (k && k !== TAB) { TAB = k; render(); }
+  });
   let QFILTER = { subject: '', chapter: '', q: '' };
 
   function toast(m) {
@@ -94,6 +102,7 @@
     ['perf', 'الأداء', 'activity'],
     ['settings', 'الإعدادات', 'settings']
   ];
+  try { var _h0 = _tabFromHash(); if (_h0) TAB = _h0; } catch (e) {}
   const GROUPS = [
     ['الرئيسية', ['overview']],
     ['إدارة الطلاب', ['students', 'grades', 'staff']],
@@ -578,7 +587,7 @@
 
   /* ---------- actions ---------- */
   const A = {
-    tab(t) { TAB = t; render(); },
+    tab(t) { TAB = t; try { if (location.hash !== '#/' + t) history.replaceState(null, '', '#/' + t); } catch (e) {} render(); },
     async saveBkKey() {
       const el = document.getElementById('bkKey'); const v = el ? el.value.trim() : '';
       if (v.length < 20) return toast('اكتب المفتاح كامل');
