@@ -1,7 +1,28 @@
-/* Service worker: كاش للملفات الثابتة عشان الزيارات التانية تفتح فورًا حتى لو النت بطيء.
-   مبيلمسش أي طلب لسيرفر البيانات (Supabase) ولا أي دومين تاني. */
-const V = 'hs3-sw-v1';
-self.addEventListener('install', (e) => { self.skipWaiting(); });
+/* Service worker: بيحفظ ملفات المنصة على الموبايل أول زيارة، فالزيارات اللي بعدها بتفتح فورًا
+   حتى لو النت بطيء أو قاطع. مبيلمسش أي طلب لسيرفر البيانات (Supabase) ولا أي دومين تاني. */
+const V = 'hs3-sw-v2';
+const CORE = [
+  './', 'index.html', 'admin.html', 'favicon.svg',
+  'fonts.css?v=20261205n',
+  'assets/css/app.min.css?v=20261205n',
+  'assets/js/config.js?v=20261205n',
+  'assets/js/store.js?v=20261205n',
+  'assets/js/admin.js?v=20261205n',
+  'assets/js/bundle-a.js?v=20261205n',
+  'assets/js/bundle-b.js?v=20261205n',
+  'assets/js/bundle-c.js?v=20261205n',
+  'assets/js/extras.js?v=20261205n',
+  'assets/js/wird.js?v=20261205n',
+  'assets/fonts/8-Cairo-400.woff2',
+  'assets/fonts/10-Cairo-700.woff2'
+];
+self.addEventListener('install', (e) => {
+  self.skipWaiting();
+  e.waitUntil((async () => {
+    const c = await caches.open(V);
+    await Promise.all(CORE.map((u) => c.add(new Request(u, { cache: 'reload' })).catch(() => {})));
+  })());
+});
 self.addEventListener('activate', (e) => {
   e.waitUntil((async () => {
     const keys = await caches.keys();
@@ -18,16 +39,18 @@ self.addEventListener('fetch', (e) => {
   if (url.pathname.endsWith('/sw.js')) return;
   const isDoc = req.mode === 'navigate' || /\/(index|admin)?\.?html?$/.test(url.pathname) || url.pathname === '/';
   if (isDoc) {
-    // الصفحة: الشبكة أولًا بمهلة 4 ثواني، وبعدها آخر نسخة محفوظة
+    // الصفحة: الشبكة أولًا بمهلة قصيرة، وبعدها آخر نسخة محفوظة على الجهاز
     e.respondWith((async () => {
       const cache = await caches.open(V);
       try {
-        const r = await Promise.race([fetch(req), timeout(4000)]);
-        if (r && r.ok) cache.put(req, r.clone());
+        const r = await Promise.race([fetch(req), timeout(2500)]);
+        if (r && r.ok) { try { cache.put(req, r.clone()); } catch (err) {} }
         return r;
       } catch (err) {
         const hit = await cache.match(req, { ignoreSearch: true });
         if (hit) return hit;
+        const hit2 = await cache.match('./', { ignoreSearch: true });
+        if (hit2) return hit2;
         return fetch(req);
       }
     })());
@@ -38,7 +61,7 @@ self.addEventListener('fetch', (e) => {
     const cache = await caches.open(V);
     const hit = await cache.match(req);
     if (versioned && hit) return hit;                         // نسخة بنفس رقم الإصدار: من الكاش على طول
-    const net = fetch(req).then((r) => { if (r && r.ok) cache.put(req, r.clone()); return r; });
+    const net = fetch(req).then((r) => { if (r && r.ok) { try { cache.put(req, r.clone()); } catch (err) {} } return r; });
     if (hit) { net.catch(() => {}); return hit; }             // غير مرقّم: من الكاش وبيتحدّث في الخلفية
     return net;
   })());
