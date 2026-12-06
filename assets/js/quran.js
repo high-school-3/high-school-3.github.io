@@ -4,7 +4,7 @@
   var H = { icon: function () { return ''; }, esc: function (s) { return String(s); } };
   var $ = function (id) { return document.getElementById(id); };
   var AR = function (n) { return Number(n).toLocaleString('ar-EG'); };
-  var V = '20261205p';
+  var V = '20261205q';
   var EA = 'https://everyayah.com/data/';
   /* كل قارئ هنا اتأكدنا إن ملفاته الصوتية موجودة فعلاً على السيرفر (٦٢٣٦ آية لكل مصحف). */
   var RECS = [
@@ -450,7 +450,7 @@
     d.id = 'qrSheet'; d.className = 'qr-sh';
     d.innerHTML = '<div class="qr-sh-card">' +
       '<div class="qr-sh-h"><b>اختار القارئ</b><span class="qr-sh-n">' + AR(RECS.length) + ' قارئ</span>' +
-      '<button class="qr-sh-x" onclick="HS3Quran.closeRec()" aria-label="إغلاق">' + H.icon('x') + '</button></div>' +
+      '<button class="qr-sh-x" onclick="HS3Quran.closeRec()" aria-label="إغلاق">' + '✕' + '</button></div>' +
       '<input class="qr-sh-in" id="qrShIn" placeholder="ابحث باسم القارئ" autocomplete="off" oninput="HS3Quran.filterRec(this.value)">' +
       '<div class="qr-sh-list" id="qrShList">' + sheetItems('', r) + '</div></div>';
     document.body.appendChild(d);
