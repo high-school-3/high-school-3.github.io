@@ -15,6 +15,17 @@
   const paint = () => { if (window.lucide) window.lucide.createIcons(); };
   const nf = (n) => Number(n || 0).toLocaleString('en-US');
   let TAB = 'overview';
+  let repUnsub = null;
+  function syncReportsWatch() {
+    if (TAB === 'reports') {
+      if (repUnsub) return;
+      repUnsub = Store.watchReports(function () {
+        if (document.querySelector('.modal-bg')) return;
+        var sy = window.scrollY || 0;
+        Promise.resolve(render()).then(function () { try { window.scrollTo(0, sy); } catch (e) {} });
+      });
+    } else if (repUnsub) { try { repUnsub(); } catch (e) {} repUnsub = null; }
+  }
   function _tabFromHash() {
     var k = (location.hash || '').replace(/^#\/?/, '').split('/')[0];
     return (k && TABS.some(function (t) { return t[0] === k; })) ? k : null;
@@ -555,6 +566,10 @@
             ${r.message_id ? `<button class="btn sm danger" onclick="A.deleteChatMsg('${r.message_id}', '${r.id}')">${icon('trash-2')} حذف الرسالة</button>` : ''}
             ${r.status === 'open' ? `<button class="btn sm ghost" onclick="A.closeChatReport('${r.id}')">${icon('check')} تم الحل</button>` : ''}
           </div>
+          <div class="row wrap" style="gap:8px;margin-top:8px">
+            ${r.message_user_id ? `<button class="btn sm ghost" onclick="A.penalize('${r.message_user_id}','${r.id}','accused','chat')">${icon('shield')} عقوبة على صاحب الرسالة</button>` : ''}
+            ${r.reporter_id ? `<button class="btn sm ghost" onclick="A.penalize('${r.reporter_id}','${r.id}','reporter','chat')">${icon('flag')} إبلاغ كاذب · عقوبة المبلّغ</button>` : ''}
+          </div>
         </div>`; }).join('') : '<div class="card" style="margin-bottom:8px"><div class="empty">مفيش بلاغات محادثة</div></div>'}
       <div class="card-h" style="margin:18px 0 10px"><h3>${icon('file-question')} بلاغات الأسئلة</h3><span class="chip">${reps.length}</span></div>
       ${reps.length ? reps.map(r => {
@@ -567,6 +582,7 @@
             ${q ? `<button class="btn sm ghost" onclick="A.editQ('${q.id}')">${icon('pencil')} تعديل السؤال</button>` : ''}
             ${r.status === 'open' ? `<button class="btn sm ghost" onclick="A.closeReport('${r.id}')">${icon('check')} تم الحل</button>` : ''}
           </div>
+          ${r.user_id ? `<div class="row wrap" style="gap:8px;margin-top:8px"><button class="btn sm ghost" onclick="A.penalize('${r.user_id}','${r.id}','reporter','q')">${icon('flag')} إبلاغ كاذب · عقوبة المبلّغ</button></div>` : ''}
         </div>`;
       }).join('') : '<div class="card"><div class="empty">مفيش بلاغات أسئلة</div></div>'}`;
   }
@@ -802,6 +818,54 @@
       toast(on ? 'تم الحظر' : 'تم فك الحظر');
       document.querySelectorAll('.modal-bg').forEach(m => m.remove()); render();
     },
+    async penalize(userId, reportId, role, kind) {
+      if (!userId) return toast('مفيش مستخدم محدد');
+      const profs = await Store.allProfiles();
+      const p = profs.find(x => String(x.id) === String(userId));
+      const nm = p ? (p.full_name || p.email || p.username || 'طالب') : 'طالب';
+      const isRep = role === 'reporter';
+      const el = document.createElement('div'); el.className = 'modal-bg';
+      el.innerHTML = `<div class="modal" style="max-width:460px">
+        <div class="row sp" style="margin-bottom:10px"><h3>${icon('shield')} عقوبة — ${esc(nm)}</h3>
+          <button class="iconbtn" onclick="this.closest('.modal-bg').remove()">${icon('x')}</button></div>
+        <div class="xs mut" style="margin-bottom:10px">${isRep ? 'المبلّغ — الحالة: إبلاغ كاذب' : 'صاحب الرسالة اللي اتبلغ عنها'}</div>
+        <label class="field"><span>سبب العقوبة</span><textarea id="penReason" style="min-height:54px">${esc(isRep ? 'إبلاغ كاذب' : '')}</textarea></label>
+        <div class="row wrap" style="gap:8px;margin-top:10px">
+          <button class="btn sm ghost" data-k="warn">${icon('bell')} تنبيه</button>
+          <button class="btn sm ghost" data-k="s3">${icon('clock')} إيقاف ٣ أيام</button>
+          <button class="btn sm ghost" data-k="s7">${icon('clock')} إيقاف ٧ أيام</button>
+          <button class="btn sm danger" data-k="ban">${icon('ban')} حظر الحساب</button>
+          <button class="btn sm ghost" data-k="none">${icon('check')} إغلاق البلاغ بدون عقوبة</button>
+        </div></div>`;
+      document.body.appendChild(el); paint();
+      el.querySelectorAll('[data-k]').forEach(b => b.onclick = async () => {
+        const k = b.getAttribute('data-k');
+        const reason = ((document.getElementById('penReason') || {}).value || '').trim();
+        b.disabled = true;
+        try {
+          if (k === 'warn') {
+            const prev = (p && p.admin_notes) ? (p.admin_notes + '\n') : '';
+            await Store.updateStudent(userId, { admin_notes: prev + '[' + new Date().toLocaleDateString('ar-EG') + '] تنبيه: ' + (reason || 'مخالفة') });
+            await Store.sendNotification({ user_id: userId, title: 'تنبيه إداري', body: reason || 'رجاء الالتزام بقواعد المنصة' });
+          } else if (k === 's3' || k === 's7') {
+            const days = k === 's3' ? 3 : 7;
+            const until = new Date(Date.now() + days * 864e5).toISOString();
+            await Store.updateStudent(userId, { suspended_until: until, blocked_reason: reason || null });
+            await Store.sendNotification({ user_id: userId, title: 'إيقاف مؤقت ' + days + ' أيام', body: reason || '' });
+          } else if (k === 'ban') {
+            await Store.updateStudent(userId, { blocked: true, blocked_reason: reason || null });
+          }
+          if (reportId) {
+            if (kind === 'q') await Store.updateReport(reportId, 'dismissed');
+            else await Store.updateChatReport(reportId, k === 'none' ? 'dismissed' : (isRep ? 'false' : 'resolved'));
+          }
+          await Store.logAdmin('عقوبة من بلاغ: ' + k, userId, { report: reportId || '', role: role, reason: reason });
+          toast('تم تنفيذ العقوبة');
+          document.querySelectorAll('.modal-bg').forEach(m => m.remove());
+          render();
+        } catch (e) { b.disabled = false; toast('تعذر التنفيذ: ' + (e.message || '')); }
+      });
+    },
     async suspend(id) {
       const until = new Date(Date.now() + 7 * 864e5).toISOString();
       await Store.updateStudent(id, { suspended_until: until });
@@ -888,6 +952,7 @@
     paint();
     if (TAB === 'overview') drawOverview();
     if (TAB === 'tutor') drawAi();
+    syncReportsWatch();
   }
 
 

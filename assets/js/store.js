@@ -1089,11 +1089,23 @@ window.Store = (function () {
     return (data && data.totp) || [];
   }
 
+  /* live reports feed for the admin panel */
+  function watchReports(cb) {
+    if (!cloud || !sb) return function () {};
+    try {
+      var ch = sb.channel('adm-reports-' + Date.now())
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'chat_reports' }, function () { cb(); })
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'question_reports' }, function () { cb(); })
+        .subscribe();
+      return function () { try { sb.removeChannel(ch); } catch (e) {} };
+    } catch (e) { return function () {}; }
+  }
+
   return {
     mode: cloud ? 'cloud' : 'demo', isCloud: cloud, sb,
     touch, deviceInfo, notificationsList, markNotificationsRead, sendNotification,
     logAdmin, auditList, reportQuestion, reportsList, updateReport, updateStudent, examAttempts, hasPerm, isStaff,
-    chatList, chatSend, chatUploadImage, chatUploadFile, chatUpdate, chatDelete, chatReport, chatReportsList, updateChatReport,
+    chatList, chatSend, chatUploadImage, chatUploadFile, chatUpdate, chatDelete, chatReport, chatReportsList, updateChatReport, watchReports,
     chatChannels, chatCreateChannel, chatRenameChannel, chatDeleteChannel, chatLatestByChannel, chatMyReads, chatMarkRead,
     chatReactionsFor, chatToggleReaction,
     myAttempts, saveAttempt, deleteAttempt,
