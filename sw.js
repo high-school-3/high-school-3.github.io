@@ -1,13 +1,13 @@
 /* Service worker: بيحفظ ملفات المنصة على الموبايل أول زيارة، فالزيارات اللي بعدها بتفتح فورًا
    حتى لو النت بطيء أو قاطع. مبيلمسش أي طلب لسيرفر البيانات (Supabase) ولا أي دومين تاني. */
-const V = 'hs3-sw-v5';
+const V = 'hs3-sw-v6';
 const CORE = [
   './', 'index.html', 'admin.html', 'favicon.svg',
   'fonts.css?v=20261205q',
   'assets/css/app.min.css?v=20261205q',
   'assets/js/config.js?v=20261205q',
-  'assets/js/store.js?v=20261205q',
-  'assets/js/admin.js?v=20261205q',
+  'assets/js/store.js?v=20261205r',
+  'assets/js/admin.js?v=20261205r',
   'assets/js/bundle-a.js?v=20261205q',
   'assets/js/bundle-b.js?v=20261205q',
   'assets/js/bundle-c.js?v=20261205q',
