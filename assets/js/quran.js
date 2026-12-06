@@ -4,7 +4,7 @@
   var H = { icon: function () { return ''; }, esc: function (s) { return String(s); } };
   var $ = function (id) { return document.getElementById(id); };
   var AR = function (n) { return Number(n).toLocaleString('ar-EG'); };
-  var V = '20261205f';
+  var V = '20261205p';
   var EA = 'https://everyayah.com/data/';
   /* كل قارئ هنا اتأكدنا إن ملفاته الصوتية موجودة فعلاً على السيرفر (٦٢٣٦ آية لكل مصحف). */
   var RECS = [
@@ -52,6 +52,8 @@
     { id: 'Karim_Mansoori_40kbps', name: 'كريم منصوري' },
     { id: 'Abdullah_Matroud_128kbps', name: 'عبدالله المطرود' },
     { id: 'Mohammad_al_Tablaway_128kbps', name: 'محمد محمود الطبلاوي', alt: 'Mohammad_al_Tablaway_64kbps' },
+    { id: 'Mustafa_Ismail_48kbps', name: 'مصطفى إسماعيل' },
+    { id: 'Parhizgar_48kbps', name: 'شهريار پرهیزگار' },
     { id: 'warsh/warsh_Abdul_Basit_128kbps', name: 'عبدالباسط عبدالصمد (رواية ورش)' },
     { id: 'warsh/warsh_ibrahim_aldosary_128kbps', name: 'إبراهيم الدوسري (رواية ورش)' },
     { id: 'warsh/warsh_yassin_al_jazaery_64kbps', name: 'ياسين الجزائري (رواية ورش)' }
@@ -75,6 +77,23 @@
     '.qr-top .qr-h{flex:1;min-width:120px;font-weight:800;font-size:17px}' +
     '.qr-top .qr-h small{display:block;font-weight:600;font-size:11px;color:var(--mut)}' +
     '.qr-in{width:100%;background:var(--panel2);border:1px solid var(--line);color:var(--txt);border-radius:11px;padding:10px 12px;font:inherit;font-size:13px;outline:none}.qr-in:focus{border-color:rgba(255,122,24,.6)}' +
+    '.qr-recbtn{display:flex;align-items:center;gap:9px;width:100%;padding:9px 12px;border:1px solid var(--line);border-radius:12px;background:var(--panel2);color:var(--txt);font:inherit;cursor:pointer;text-align:right}' +
+    '.qr-recbtn:hover{border-color:rgba(255,122,24,.5);background:var(--panel3)}' +
+    '.qr-recbtn .qr-rb-ic{width:34px;height:34px;border-radius:10px;flex:0 0 auto;display:flex;align-items:center;justify-content:center;background:rgba(255,122,24,.12);color:var(--orange)}' +
+    '.qr-recbtn .qr-rb-t{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.35}' +
+    '.qr-recbtn .qr-rb-t i{font-style:normal;font-size:10.5px;color:var(--mut)}' +
+    '.qr-recbtn .qr-rb-t b{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+    '.qr-sh{position:fixed;inset:0;z-index:9500;background:rgba(4,4,6,.62);backdrop-filter:blur(3px);display:flex;align-items:flex-end;justify-content:center;direction:rtl}' +
+    '.qr-sh-card{width:100%;max-width:560px;max-height:82vh;display:flex;flex-direction:column;background:var(--panel,#12141a);border:1px solid var(--line);border-radius:18px 18px 0 0;padding:12px 12px 16px;box-shadow:0 -18px 50px rgba(0,0,0,.6)}' +
+    '.qr-sh-h{display:flex;align-items:center;gap:8px;padding:2px 4px 10px;font-weight:800;font-size:15px}' +
+    '.qr-sh-h .qr-sh-n{font-size:11px;font-weight:600;color:var(--mut);flex:1}' +
+    '.qr-sh-x{width:30px;height:30px;border-radius:9px;border:1px solid var(--line);background:var(--panel2);color:var(--txt);display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}' +
+    '.qr-sh-in{width:100%;background:var(--panel2);border:1px solid var(--line);color:var(--txt);border-radius:11px;padding:10px 12px;font:inherit;font-size:13px;outline:none;margin-bottom:8px}' +
+    '.qr-sh-list{overflow:auto;-webkit-overflow-scrolling:touch;display:flex;flex-direction:column;gap:6px;padding-bottom:4px}' +
+    '.qr-sh-item{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 13px;border:1px solid var(--line);border-radius:12px;background:var(--panel2);color:var(--txt);font:inherit;font-size:13.5px;font-weight:600;cursor:pointer;text-align:right}' +
+    '.qr-sh-item.on{border-color:var(--orange);background:rgba(255,122,24,.1);color:var(--orange)}' +
+    '.qr-sh-item b{color:var(--orange)}' +
+    '.qr-sh-empty{padding:16px;text-align:center;font-size:12.5px;color:var(--mut)}' +
     '.qr-sel{background:var(--panel2);border:1px solid var(--line);color:var(--txt);border-radius:10px;padding:7px 9px;font:inherit;font-size:12px;max-width:210px}' +
     '.qr-sheet{background:linear-gradient(160deg,#171008,#100b06);border:1px solid rgba(255,122,24,.28);border-radius:16px;padding:12px 14px 18px;margin-top:6px}' +
     '.qr-bsm{font-family:"Amiri Quran",serif;text-align:center;font-size:21px;color:var(--orange2);margin:6px 0 14px;line-height:2}' +
@@ -209,6 +228,15 @@
     a.addEventListener('timeupdate', function () {
       if (a.__k !== AU.k) return;
       AU.pos = a.currentTime || 0; AU.dur = (a.duration && isFinite(a.duration)) ? a.duration : 0; tick();
+      /* وصلنا لآخر الآية واللي بعدها محمّل: نبدأه فورًا عشان مفيش سكتة بين الآيتين */
+      if (AU.playing && AU.dur > 2 && (AU.dur - AU.pos) <= 0.5 && AU.i + 1 < AU.q.length) {
+        var nx = stn(), ng = AU.q[AU.i + 1];
+        if (nx.__pre === ng && nx.getAttribute('src') && nx.readyState >= 3) {
+          AU.k = 1 - AU.k; AU.i = AU.i + 1; AU.pos = 0; AU.dur = 0;
+          var pp = nx.play(); if (pp && pp.catch) pp.catch(function () {});
+          preload(AU.i + 1); highlight(ng); drawPlayer(); saveLast();
+        }
+      }
     });
     a.addEventListener('waiting', function () { if (a.__k === AU.k) { AU.loading = true; drawPlayer(); } });
     a.addEventListener('error', function () { if (a.__k === AU.k) onErr(); });
@@ -251,10 +279,14 @@
     var g = AU.q[AU.i]; if (g == null) return;
     var r = cur();
     if (!AU.fb && r.alt) { AU.fb = r.alt; playAt(AU.i); return; }
+    AU.fails = (AU.fails || 0) + 1;
+    if (AU.fails <= 5 && AU.i + 1 < AU.q.length) { AU.fb = null; playAt(AU.i + 1); return; }
+    AU.fails = 0;
     AU.err = 'الصوت مش بيتحمّل دلوقتي'; AU.playing = false; AU.loading = false; drawPlayer();
   }
   function playAt(i) {
     if (i < 0) i = 0;
+    AU.fails = 0;
     if (i >= AU.q.length) return nextSurah();
     AU.i = i; AU.err = ''; AU.playing = true; AU.loading = true; AU.pos = 0; AU.dur = 0;
     var g = AU.q[i], a = act();
@@ -396,6 +428,38 @@
     return RECS.map(function (x) { return '<option value="' + x.id + '"' + (x.id === r.id ? ' selected' : '') + '>' + H.esc(x.name) + '</option>'; }).join('');
   }
 
+  function recBtn(r) {
+    return '<button class="qr-recbtn" onclick="HS3Quran.pickRec()" aria-label="تغيير القارئ">' +
+      '<span class="qr-rb-ic">' + H.icon('mic') + '</span>' +
+      '<span class="qr-rb-t"><i>القارئ</i><b>' + H.esc(r.name) + '</b></span>' +
+      H.icon('chevron-down') + '</button>';
+  }
+  function sheetItems(q, r) {
+    var q2 = String(q || '').trim();
+    var out = RECS.filter(function (x) { return !q2 || x.name.indexOf(q2) >= 0; });
+    if (!out.length) return '<div class="qr-sh-empty">مفيش قارئ بالاسم ده</div>';
+    return out.map(function (x) {
+      return '<button class="qr-sh-item' + (x.id === r.id ? ' on' : '') + '" onclick="HS3Quran.chooseRec(\'' + x.id + '\')">' +
+        '<span>' + H.esc(x.name) + '</span>' + (x.id === r.id ? '<b>✓</b>' : '') + '</button>';
+    }).join('');
+  }
+  function openRecSheet() {
+    if ($('qrSheet')) return;
+    var r = cur();
+    var d = document.createElement('div');
+    d.id = 'qrSheet'; d.className = 'qr-sh';
+    d.innerHTML = '<div class="qr-sh-card">' +
+      '<div class="qr-sh-h"><b>اختار القارئ</b><span class="qr-sh-n">' + AR(RECS.length) + ' قارئ</span>' +
+      '<button class="qr-sh-x" onclick="HS3Quran.closeRec()" aria-label="إغلاق">' + H.icon('x') + '</button></div>' +
+      '<input class="qr-sh-in" id="qrShIn" placeholder="ابحث باسم القارئ" autocomplete="off" oninput="HS3Quran.filterRec(this.value)">' +
+      '<div class="qr-sh-list" id="qrShList">' + sheetItems('', r) + '</div></div>';
+    document.body.appendChild(d);
+    d.addEventListener('click', function (e) { if (e.target === d) closeRecSheet(); });
+    setTimeout(function () { var i = $('qrShIn'); if (i) try { i.focus(); } catch (e) {} }, 60);
+  }
+  function closeRecSheet() { var d = $('qrSheet'); if (d) d.remove(); }
+  function filterRec(q) { var l = $('qrShList'); if (l) l.innerHTML = sheetItems(q, cur()); }
+  function chooseRec(id) { setRec(id); closeRecSheet(); paint(); if (AU.i >= 0) playAt(AU.i); }
   function indexHtml() {
     var last = ls(K.last, null);
     var cont = '';
@@ -410,7 +474,7 @@
       wirdCard() + cont +
       '<div class="card" style="margin-bottom:12px"><div class="row" style="gap:8px;flex-wrap:wrap;align-items:center">' +
       '<div style="flex:1;min-width:150px"><div class="xs mut">القارئ</div><b>' + H.esc(r.name) + '</b></div>' +
-      '<select class="qr-sel" id="qrRec" onchange="HS3Quran.setRec(this.value)">' + recOptions(r) + '</select>' +
+      recBtn(r) +
       '</div></div>' +
       '<div class="card"><div class="card-h"><h3>' + H.icon('layout-grid') + ' السور</h3></div>' +
       '<input class="qr-in" id="qrSearch" placeholder="ابحث باسم السورة أو رقمها" oninput="HS3Quran.search(this.value)" style="margin-bottom:10px" value="' + H.esc(S.q || '') + '">' +
@@ -443,7 +507,7 @@
       '<div class="qr-h">' + H.esc(m.name) + '<small>سورة ' + AR(n) + ' · ' + (m.type === 'Meccan' ? 'مكية' : 'مدنية') + ' · ' + AR(m.ayahs) + ' آية</small></div>' +
       '<div class="qr-nav">' + navPrev + navNext + '</div>' +
       '<button class="btn primary" onclick="HS3Quran.playSurah(' + n + ',1)">' + H.icon('play') + ' من الأول</button>' +
-      '<select class="qr-sel" id="qrRec" onchange="HS3Quran.setRec(this.value)">' + recOptions(r) + '</select>' +
+      recBtn(r) +
       '</div>' +
       '<div class="qr-srch"><input class="qr-in" id="qrSearch2" placeholder="ابحث باسم سورة تانية" oninput="HS3Quran.search2(this.value)" autocomplete="off"><div id="qrList2" class="qr-res"></div></div>' +
       (last && last.n === n ? '<div class="notice" style="margin-bottom:8px">' + H.icon('bookmark') + ' وقفت عند آية ' + AR(last.a) + ' <a class="link" href="javascript:HS3Quran.goTo(' + last.a + ')">روح ليها</a></div>' : '') +
@@ -461,6 +525,7 @@
   }
 
   window.HS3Quran = {
+    pickRec: openRecSheet, closeRec: closeRecSheet, filterRec: filterRec, chooseRec: chooseRec,
     async view(h) {
       H = h; css(); watch();
       var hash = String(location.hash || '').replace(/^#\/?/, '');
