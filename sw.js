@@ -1,18 +1,18 @@
 /* Service worker: بيحفظ ملفات المنصة على الموبايل أول زيارة، فالزيارات اللي بعدها بتفتح فورًا
    حتى لو النت بطيء أو قاطع. مبيلمسش أي طلب لسيرفر البيانات (Supabase) ولا أي دومين تاني. */
-const V = 'hs3-sw-v2';
+const V = 'hs3-sw-v3';
 const CORE = [
   './', 'index.html', 'admin.html', 'favicon.svg',
-  'fonts.css?v=20261205n',
-  'assets/css/app.min.css?v=20261205n',
-  'assets/js/config.js?v=20261205n',
-  'assets/js/store.js?v=20261205n',
-  'assets/js/admin.js?v=20261205n',
-  'assets/js/bundle-a.js?v=20261205n',
-  'assets/js/bundle-b.js?v=20261205n',
-  'assets/js/bundle-c.js?v=20261205n',
-  'assets/js/extras.js?v=20261205n',
-  'assets/js/wird.js?v=20261205n',
+  'fonts.css?v=20261205o',
+  'assets/css/app.min.css?v=20261205o',
+  'assets/js/config.js?v=20261205o',
+  'assets/js/store.js?v=20261205o',
+  'assets/js/admin.js?v=20261205o',
+  'assets/js/bundle-a.js?v=20261205o',
+  'assets/js/bundle-b.js?v=20261205o',
+  'assets/js/bundle-c.js?v=20261205o',
+  'assets/js/extras.js?v=20261205o',
+  'assets/js/wird.js?v=20261205o',
   'assets/fonts/8-Cairo-400.woff2',
   'assets/fonts/10-Cairo-700.woff2'
 ];
