@@ -395,11 +395,11 @@ ${(h.rules||[]).map(g=>"\u2022 "+g).join(`
       </div>
       <div class="card">
         ${s.length?`<table class="tbl"><thead><tr><th>#</th><th>\u0627\u0644\u0637\u0627\u0644\u0628</th><th>\u0627\u0644\u0645\u062A\u0648\u0633\u0637</th><th>\u0627\u0644\u0627\u0645\u062A\u062D\u0627\u0646\u0627\u062A</th></tr></thead><tbody>
-          ${s.map((n,o)=>`<tr ${String(n.user_id)===a?'style="background:rgba(255,122,24,.06)"':""}>
-            <td><span class="rank ${o===0?"r1":o===1?"r2":o===2?"r3":""}">${o+1}</span></td>
-            <td><div class="row" style="cursor:pointer" onclick="App.openProfile('${n.user_id}')"><div class="avatar sm">${D(null,n.user_id)}</div><span>${r(n.name)}${String(n.user_id)===a?' <span class="badge">\u0623\u0646\u062A</span>':""}</span>${o===0?" \u{1F451}":""}</div></td>
-            <td><b style="color:var(--orange)">${n.percent}%</b></td>
-            <td class="mut">${n.exams}</td></tr>`).join("")}
+          ${s.map((n,o)=>`<tr ${(n.is_me||String(n.user_id)===a)?'style="background:rgba(255,122,24,.06)"':""}>
+            <td><span class="rank ${(n.rank||o+1)===1?"r1":(n.rank||o+1)===2?"r2":(n.rank||o+1)===3?"r3":""}">${n.rank||o+1}</span></td>
+            <td><div class="row" ${n.user_id?`style="cursor:pointer" onclick="App.openProfile('${n.user_id}')"`:""}><div class="avatar sm">${D(null,n.user_id)}</div><span>${r(n.name)}${(n.is_me||String(n.user_id)===a)?' <span class="badge">\u0623\u0646\u062A</span>':""}</span>${(n.rank||o+1)===1?" \u{1F451}":""}</div></td>
+            <td><b style="color:var(--orange)">${n.percent==null?"—":n.percent+"%"}</b></td>
+            <td class="mut">${n.exams==null?"—":n.exams}</td></tr>`).join("")}
         </tbody></table>`:`<div class="empty">${i("users")}<div>\u0644\u0633\u0647 \u0645\u0641\u064A\u0634 \u0646\u062A\u0627\u0626\u062C \u0645\u0633\u062C\u0644\u0629. \u0623\u0648\u0644 \u0627\u0645\u062A\u062D\u0627\u0646 \u064A\u0638\u0647\u0631\u0643 \u0641\u064A \u0627\u0644\u062A\u0631\u062A\u064A\u0628.</div><button class="btn primary" style="margin-top:12px" onclick="App.go('exams')">\u0627\u0628\u062F\u0623 \u0627\u0645\u062A\u062D\u0627\u0646</button></div>`}
       </div>`}function Ge(){return v&&!v.calculator?`<div class="card"><div class="empty">${i("calculator")}<div>\u0627\u0644\u0622\u0644\u0629 \u0627\u0644\u062D\u0627\u0633\u0628\u0629 \u0645\u0642\u0641\u0648\u0644\u0629 \u0623\u062B\u0646\u0627\u0621 \u0627\u0644\u0627\u0645\u062A\u062D\u0627\u0646</div><small>\u0627\u0644\u0623\u062F\u0645\u0646 \u064A\u0642\u062F\u0631 \u064A\u0641\u0639\u0651\u0644\u0647\u0627 \u0644\u0627\u0645\u062A\u062D\u0627\u0646\u0627\u062A \u0645\u0639\u064A\u0646\u0629</small><button class="btn primary" style="margin-top:12px" onclick="App.go('exam')">\u0627\u0631\u062C\u0639 \u0644\u0644\u0627\u0645\u062A\u062D\u0627\u0646</button></div></div>`:(setTimeout(()=>{te().then(()=>window.HS3Calc&&window.HS3Calc.mount()).catch(()=>m("\u0645\u0634 \u0642\u0627\u062F\u0631 \u0623\u062D\u0645\u0651\u0644 \u0627\u0644\u0622\u0644\u0629 \u0627\u0644\u062D\u0627\u0633\u0628\u0629"))},0),`<div class="calc-page">
       <div class="card calc-card" dir="ltr">
