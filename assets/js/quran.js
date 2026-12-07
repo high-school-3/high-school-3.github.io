@@ -510,7 +510,7 @@
       recBtn(r) +
       '</div>' +
       '<div class="qr-srch"><input class="qr-in" id="qrSearch2" placeholder="ابحث باسم سورة تانية" oninput="HS3Quran.search2(this.value)" autocomplete="off"><div id="qrList2" class="qr-res"></div></div>' +
-      (last && last.n === n ? '<div class="notice" style="margin-bottom:8px">' + H.icon('bookmark') + ' وقفت عند آية ' + AR(last.a) + ' <a class="link" href="javascript:HS3Quran.goTo(' + last.a + ')">روح ليها</a></div>' : '') +
+      (last && last.n === n ? '<div class="notice" style="margin-bottom:8px">' + H.icon('bookmark') + ' وقفت عند آية ' + AR(last.a) + ' <a class="link" href="#" onclick="HS3Quran.goTo(' + last.a + ');return false">روح ليها</a></div>' : '') +
       '<div class="card qr-sheet">' + (n !== 1 && n !== 9 ? '<div class="qr-bsm">' + H.esc(META.basmala) + '</div>' : '') +
       '<div class="qr-page" id="qrPage">' + body + '</div></div>' +
       '<div class="xs mut center" style="margin:14px 0 60px">دوس على أي آية تسمعها من هنا. النص من مصحف Tanzil العثماني.</div>';

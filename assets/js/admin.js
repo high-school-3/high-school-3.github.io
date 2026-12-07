@@ -456,7 +456,7 @@
       <td class="num">${x.blank}</td>
       <td class="num"><b>${Number(x.r.score) || 0} / ${x.total}</b> <span class="xs mut">(${Number(x.r.percent) || 0}%)</span></td></tr>`).join('');
     return `<div class="phead"><h2>${icon('file-text')} الدرجات</h2><div class="sub">كل تسليم لكل طالب: الامتحان، وقت الانتهاء، المدة، كام سؤال جاوب وكام ساب فاضي</div></div>
-      <div class="card" style="margin-bottom:12px"><input class="input" id="gradeQ" placeholder="ابحث باسم الطالب أو الامتحان" oninput="(function(v){document.querySelectorAll('#gradeBody tr').forEach(function(t){t.style.display=t.dataset.q.indexOf(v.toLowerCase())>=0?'':'none'})})(this.value)"></div>
+      <div class="card" style="margin-bottom:12px"><input class="input" id="gradeQ" placeholder="ابحث باسم الطالب أو الامتحان" oninput="A.gradeFilter(this.value)"></div>
       <div class="card" style="overflow:auto"><table class="tbl"><thead><tr><th>الطالب</th><th>الامتحان</th><th>انتهى في</th><th>المدة</th><th>جاوب</th><th>فاضي</th><th>الدرجة</th></tr></thead>
       <tbody id="gradeBody">${body(list) || ''}</tbody></table>
       ${list.length ? '' : '<div class="empty">مفيش تسليمات لسه</div>'}</div>`;
@@ -603,6 +603,7 @@
 
   /* ---------- actions ---------- */
   const A = {
+    gradeFilter(v) { v = String(v || '').toLowerCase(); document.querySelectorAll('#gradeBody tr').forEach(t => { t.style.display = (t.dataset.q || '').indexOf(v) >= 0 ? '' : 'none'; }); },
     tab(t) { TAB = t; try { if (location.hash !== '#/' + t) history.replaceState(null, '', '#/' + t); } catch (e) {} render(); },
     async saveBkKey() {
       const el = document.getElementById('bkKey'); const v = el ? el.value.trim() : '';

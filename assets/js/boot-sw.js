@@ -1,0 +1,1 @@
+try{if(/[?&]nosw=1/.test(location.search)){navigator.serviceWorker&&navigator.serviceWorker.getRegistrations().then(function(r){r.forEach(function(x){x.unregister()})});caches&&caches.keys().then(function(k){k.forEach(function(x){caches.delete(x)})})}else if("serviceWorker" in navigator){navigator.serviceWorker.register("sw.js").catch(function(){})}}catch(e){}
